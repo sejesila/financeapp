@@ -25,8 +25,6 @@ class CommuteStatsService
             'progress'   => $spent > 0 ? min(100, (int) floor($saved / $spent * 100)) : 0,
             'rides'      => $rides->count(),
             'ride_days'  => $rides->unique(fn ($r) => $r->date->toDateString())->count(),
-            // Commuting days still needed at the current two-way fare.
-            'days_left'  => (int) ceil($remaining / $setting->daily_fare),
         ];
     }
 
