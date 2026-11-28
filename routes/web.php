@@ -6,6 +6,7 @@ use App\Http\Controllers\{AccountController,
     CafeteriaController,
     CategoryController,
     ClientFundController,
+    CommuteController,
     DashboardController,
     EmailPreferenceController,
     LoanController,
@@ -222,7 +223,9 @@ Route::middleware('auth')->group(function () {
         Route::get('{clientFund}/client-expenses', [ClientFundController::class, 'clientExpenses'])
             ->name('client-expenses');
     });
-
+    Route::get('/commute', [CommuteController::class, 'index'])->name('commute.index');
+    Route::post('/commute/rides', [CommuteController::class, 'store'])->name('commute.rides.store');
+    Route::delete('/commute/rides/{ride}', [CommuteController::class, 'destroy'])->name('commute.rides.destroy');
 
     // ======================================================================
     // Cafeteria

@@ -799,6 +799,7 @@ class AccountController extends Controller
     public function reverseTopUpForm(Account $account, Transaction $transaction)
     {
         if ($account->user_id !== Auth::id()) abort(403);
+        abort_unless((int) $transaction->account_id === (int) $account->id, 403);
 
         if ($transaction->created_at->diffInMinutes(now()) > self::TOPUP_REVERSAL_WINDOW_MINUTES) {
             return redirect()->route('accounts.show', ['account' => $account, 'tab' => 'topups'])
@@ -818,6 +819,7 @@ class AccountController extends Controller
     public function reverseTopUp(Request $request, Account $account, Transaction $transaction)
     {
         if ($account->user_id !== Auth::id()) abort(403);
+        abort_unless((int) $transaction->account_id === (int) $account->id, 403);
 
         if ($transaction->created_at->diffInMinutes(now()) > self::TOPUP_REVERSAL_WINDOW_MINUTES) {
             return redirect()->route('accounts.show', ['account' => $account, 'tab' => 'topups'])
