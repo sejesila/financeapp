@@ -9,7 +9,7 @@
             'School Fees & Supplies' => 'Fees',
             'Referrer Commission'    => 'Commission',
             'Loan Transaction Fees'  => 'Loan Txn fees',
-            'Bike Commute'           =>  'Bike'
+            'Bike Commute'           => 'Bike',
         ];
         $displayName = fn ($name) => $shortNames[$name] ?? $name;
     @endphp
@@ -272,8 +272,8 @@
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-semibold text-amber-800 dark:text-amber-200">Referrer share owed</span>
                                     <span class="font-bold text-amber-700 dark:text-amber-300">
-                −{{ number_format($referrerOwedByMonth[$m], 0) }}
-            </span>
+                                        −{{ number_format($referrerOwedByMonth[$m], 0) }}
+                                    </span>
                                 </div>
                             </div>
                         @endif
@@ -368,8 +368,8 @@
                     <div class="flex items-center justify-between pb-2 border-b border-gray-200 dark:border-gray-700">
                         <span class="text-sm text-amber-600 dark:text-amber-400">Referrer share owed</span>
                         <span class="font-bold text-amber-600 dark:text-amber-400">
-            −{{ number_format(array_sum($referrerOwedByMonth), 0) }}
-        </span>
+                            −{{ number_format(array_sum($referrerOwedByMonth), 0) }}
+                        </span>
                     </div>
                 @endif
 
@@ -765,8 +765,8 @@
                                 <td class="px-2 py-2 text-center text-sm">
                                     @if($savingsUsed > 0)
                                         <span class="text-purple-600 dark:text-purple-400 font-medium">
-                        {{ number_format($savingsUsed, 0) }}
-                    </span>
+                                            {{ number_format($savingsUsed, 0) }}
+                                        </span>
                                     @else
                                         <span class="text-gray-400">—</span>
                                     @endif

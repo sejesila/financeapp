@@ -157,6 +157,7 @@ class ReportsController extends Controller
             auth()->user(), $startDate, $endDate
         );
         $referrerShareOwed = $reportDataService->getReferrerShareOwed(auth()->user(), $startDate, $endDate);
+        $interestTrend = $this->interestTrend($reportDataService, $endDate);
 
         return view('reports.index', compact(
             'filter',
@@ -179,7 +180,8 @@ class ReportsController extends Controller
             'accounts',
             'salarySavingsRate',
             'interestIncome',
-            'referrerShareOwed'
+            'referrerShareOwed',
+            'interestTrend'
         ));
     }
 
@@ -204,6 +206,30 @@ class ReportsController extends Controller
         return [
             'income'   => (float) ($rows['income'] ?? 0),
             'expenses' => (float) ($rows['expense'] ?? 0),
+        ];
+    }
+
+    /**
+     * Monthly interest income for the 12 months ending with the selected
+     * period (never past the current month), shaped for the line graph.
+     */
+    private function interestTrend(ReportDataService $service, Carbon $endDate): array
+    {
+        $lastDate = $endDate->isFuture() ? now() : $endDate;
+
+        $months = $service->getMonthlyInterestIncome(
+            auth()->user(), $lastDate->copy()->startOfMonth()->subMonths(11), $lastDate
+        );
+
+        $series = fn (string $field) => array_map(
+            fn ($value) => round($value, 2), array_column($months, $field)
+        );
+
+        return [
+            'labels'  => array_map(fn ($key) => Carbon::parse($key . '-01')->format('M y'), array_keys($months)),
+            'total'   => $series('total'),
+            'savings' => $series('savings_interest'),
+            'loans'   => $series('loan_given_interest'),
         ];
     }
 

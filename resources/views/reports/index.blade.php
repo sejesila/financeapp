@@ -188,7 +188,7 @@
             <div class="rounded-lg border bg-white p-4 md:p-6 shadow-sm">
                 <h3 class="text-base md:text-lg font-semibold mb-1">💰 Salary Saved to Savings</h3>
                 <p class="text-xs text-gray-500 mb-4">
-                    Transfers to savings accounts within 48 hours of receiving salary
+                    Transfers to savings accounts within 72 hours of receiving salary
                 </p>
 
                 <div class="space-y-3">
@@ -225,6 +225,20 @@
                 @endif
             </div>
         @endif
+
+        {{-- Interest Income Trend --}}
+        <div class="rounded-lg border bg-white p-4 md:p-6 shadow-sm">
+            <h3 class="text-base md:text-lg font-semibold mb-1">
+                Interest Income Trend
+            </h3>
+            <p class="text-xs text-gray-500 mb-4">
+                Monthly interest, {{ $interestTrend['labels'][0] }} to {{ $interestTrend['labels'][11] }}
+            </p>
+
+            <div class="relative h-64 md:h-72">
+                <canvas id="interestTrendChart"></canvas>
+            </div>
+        </div>
 
         {{-- Charts --}}
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
@@ -284,6 +298,62 @@
                 el.classList.toggle('hidden', value !== 'custom');
             }
         }
+
+        new Chart(document.getElementById('interestTrendChart'), {
+            type: 'line',
+            data: {
+                labels: @json($interestTrend['labels']),
+                datasets: [
+                    {
+                        label: 'Total interest',
+                        data: @json($interestTrend['total']),
+                        borderColor: '#15803D',
+                        backgroundColor: '#15803D',
+                        borderWidth: 3
+                    },
+                    {
+                        label: 'Loans given',
+                        data: @json($interestTrend['loans']),
+                        borderColor: '#6366F1',
+                        backgroundColor: '#6366F1',
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Savings',
+                        data: @json($interestTrend['savings']),
+                        borderColor: '#F59E0B',
+                        backgroundColor: '#F59E0B',
+                        borderWidth: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {mode: 'index', intersect: false},
+                elements: {
+                    line: {cubicInterpolationMode: 'monotone'},
+                    point: {radius: 3, hoverRadius: 5}
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {boxWidth: 12, font: {size: window.innerWidth < 768 ? 10 : 12}}
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => ctx.dataset.label + ': ' + Math.round(ctx.parsed.y).toLocaleString()
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {callback: (value) => value.toLocaleString()}
+                    }
+                }
+            }
+        });
 
         new Chart(document.getElementById('categoryPieChart'), {
             type: 'pie',

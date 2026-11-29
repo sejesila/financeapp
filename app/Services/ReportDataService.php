@@ -1371,6 +1371,74 @@ class ReportDataService
     }
 
     /**
+     * Interest income for every calendar month from $from to $to, keyed 'Y-m'.
+     * Same rules as getInterestIncomeSummary() (see getInvestmentIncome() and
+     * getLoanGivenInterestIncome(); change them together), but the number of
+     * queries stays the same however many months are requested.
+     */
+    public function getMonthlyInterestIncome(User $user, Carbon $from, Carbon $to): array
+    {
+        $start = $from->copy()->startOfMonth();
+        $end = $to->copy()->endOfMonth();
+        $monthKey = fn($date) => Carbon::parse($date)->format('Y-m');
+
+        $savingsAccountIds = Account::where('user_id', $user->id)
+            ->where('type', 'savings')
+            ->where('is_active', true)
+            ->pluck('id');
+
+        // Summed per day in SQL, then rolled up to months here, which avoids
+        // database-specific date functions.
+        $savingsByMonth = Transaction::whereIn('account_id', $savingsAccountIds)
+            ->whereBetween('date', [$start, $end])
+            ->whereHas('category', fn($q) => $q->where('name', 'Interest'))
+            ->selectRaw('date, SUM(amount) as total')
+            ->groupBy('date')
+            ->toBase()
+            ->get()
+            ->groupBy(fn($row) => $monthKey($row->date))
+            ->map(fn($g) => (float)$g->sum('total'));
+
+        // All payments are needed: a loan's residual depends on every payment
+        // ever made on it, including ones outside this window.
+        $allPayments = LoanGivenPayment::where('user_id', $user->id)->get();
+
+        $recognizedByLoan = $allPayments
+            ->groupBy('loan_given_id')
+            ->map(fn($g) => (float)$g->sum('interest_portion'));
+
+        $paymentInterestByMonth = $allPayments
+            ->filter(fn($p) => Carbon::parse($p->payment_date)->between($start, $end))
+            ->groupBy(fn($p) => $monthKey($p->payment_date))
+            ->map(fn($g) => (float)$g->sum('interest_portion'));
+
+        $residualInterestByMonth = LoanGiven::where('user_id', $user->id)
+            ->where('status', 'paid')
+            ->whereBetween('repaid_date', [$start, $end])
+            ->get()
+            ->groupBy(fn($l) => $monthKey($l->repaid_date))
+            ->map(fn($g) => (float)$g->sum(
+                fn($l) => max(0, (float)$l->interest_amount - ($recognizedByLoan[$l->id] ?? 0))
+            ));
+
+        $months = [];
+
+        for ($month = $start->copy(); $month->lte($end); $month->addMonth()) {
+            $key = $month->format('Y-m');
+            $savings = $savingsByMonth[$key] ?? 0.0;
+            $loans = ($paymentInterestByMonth[$key] ?? 0.0) + ($residualInterestByMonth[$key] ?? 0.0);
+
+            $months[$key] = [
+                'total' => $savings + $loans,
+                'savings_interest' => $savings,
+                'loan_given_interest' => $loans,
+            ];
+        }
+
+        return $months;
+    }
+
+    /**
      * Calculate what a user's outstanding client funds balance was at a specific
      * point in time — i.e. the true total still owed to every client, reconstructed
      * directly from amount_received rather than off today's ClientFund::$balance.
