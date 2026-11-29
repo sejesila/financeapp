@@ -161,8 +161,9 @@
                                         $budgetAmount = $budgets->get($budgetKey)->amount ?? 0;
                                         $variance = $actualAmount - $budgetAmount;
                                         $monthSharePercent = $monthIncome > 0 ? round(($actualAmount / $monthIncome) * 100, 1) : 0;
+                                        $hasNet = round($netInterest[$category->name][$m] ?? 0) != 0;
                                     @endphp
-                                    @if($actualAmount > 0 || $budgetAmount > 0)
+                                    @if($actualAmount > 0 || $budgetAmount > 0 || $hasNet)
                                         <div class="text-sm">
                                             <div class="flex items-center justify-between">
                                                 <span class="text-gray-700 dark:text-gray-300" title="{{ $category->name }}">{{ $displayName($category->name) }}</span>
@@ -175,6 +176,13 @@
                                                     </span>
                                                 </div>
                                             </div>
+                                            @php $net = $netInterest[$category->name][$m] ?? null; @endphp
+                                            @if($net !== null && ($actualAmount > 0 || $hasNet))
+                                                <div class="mt-1 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                                                    <span>Net after costs</span>
+                                                    <span class="font-medium {{ round($net) < 0 ? 'text-red-500' : '' }}">{{ number_format($net, 0) }}</span>
+                                                </div>
+                                            @endif
                                             <div x-show="showBudget" class="mt-1 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
                                                 <span>Budget</span>
                                                 <div class="flex items-center gap-2">
@@ -273,6 +281,13 @@
                                     <span class="text-xs font-semibold text-amber-800 dark:text-amber-200">Referrer share owed</span>
                                     <span class="font-bold text-amber-700 dark:text-amber-300">
                                         −{{ number_format($referrerOwedByMonth[$m], 0) }}
+                                    </span>
+                                </div>
+                                @php $netAfterShare = $netAmount - $referrerOwedByMonth[$m]; @endphp
+                                <div class="flex items-center justify-between mt-2 pt-2 border-t border-amber-200 dark:border-amber-800">
+                                    <span class="text-xs font-semibold text-gray-800 dark:text-gray-200">Net after referrer share</span>
+                                    <span class="font-bold {{ $netAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
+                                        {{ number_format($netAfterShare, 0) }}
                                     </span>
                                 </div>
                             </div>
@@ -382,6 +397,16 @@
                         {{ number_format($yearlyNet, 0) }}
                     </span>
                 </div>
+
+                @if(array_sum($referrerOwedByMonth) > 0)
+                    @php $yearlyNetAfterShare = $yearlyNet - array_sum($referrerOwedByMonth); @endphp
+                    <div class="flex items-center justify-between pt-2 border-t border-gray-200 dark:border-gray-700">
+                        <span class="text-sm text-gray-600 dark:text-gray-400">Net after referrer share</span>
+                        <span class="font-bold {{ $yearlyNetAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
+                            {{ number_format($yearlyNetAfterShare, 0) }}
+                        </span>
+                    </div>
+                @endif
             </div>
         </div>
 
@@ -394,6 +419,9 @@
                     </h3>
                     <p class="text-xs text-gray-500 mt-1">
                         Budgets are automatically generated from your transactions
+                    </p>
+                    <p class="text-xs text-gray-500">
+                        "Net" under interest is after costs and referrer share. Totals use gross figures.
                     </p>
                 </div>
 
@@ -531,10 +559,23 @@
                                             <div class="text-xs text-gray-300">·</div>
                                         @endif
                                     </div>
+
+                                    {{-- Net after costs (interest rows only) --}}
+                                    @php $net = $netInterest[$category->name][$m] ?? null; @endphp
+                                    @if($net !== null && ($actualAmount > 0 || round($net) != 0))
+                                        <div class="text-xs whitespace-nowrap {{ round($net) < 0 ? 'text-red-500' : 'text-gray-500 dark:text-gray-400' }}">
+                                            net {{ number_format($net, 0) }}
+                                        </div>
+                                    @endif
                                 </td>
                             @endfor
                             <td class="px-3 py-1.5 text-center font-bold bg-indigo-50 dark:bg-indigo-900/30 text-gray-800 dark:text-gray-200">
                                 <div>{{ number_format($category->yearly_total, 0) }}</div>
+                                @if(isset($netInterest[$category->name]))
+                                    <div class="text-xs font-normal text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                        net {{ number_format(array_sum($netInterest[$category->name]), 0) }}
+                                    </div>
+                                @endif
                                 <div class="text-xs font-normal text-gray-400 dark:text-gray-500">
                                     {{ $category->yearly_percentage }}%
                                 </div>
@@ -745,6 +786,35 @@
                             @endfor
                             <td class="px-3 py-2 text-center text-sm font-semibold bg-amber-100 text-amber-700">
                                 −{{ number_format(array_sum($referrerOwedByMonth), 0) }}
+                            </td>
+                        </tr>
+                        <tr class="bg-blue-50 dark:bg-blue-900/20 font-semibold text-gray-800 dark:text-gray-200">
+                            <td class="px-3 py-2 text-sm whitespace-nowrap">Net after referrer share</td>
+                            @for($m = 1; $m <= 12; $m++)
+                                @php
+                                    $monthIncome = $incomeCategories->sum(fn ($c) => $actuals[$c->id][$m] ?? 0);
+                                    $monthExpense = $expenseCategories->sum(fn ($c) => $actuals[$c->id][$m] ?? 0);
+                                    $netAfterShare = $monthIncome - $monthExpense - ($referrerOwedByMonth[$m] ?? 0);
+                                @endphp
+                                <td class="px-2 py-2 text-center text-sm">
+                                    @if($netAfterShare != 0)
+                                        <span class="{{ $netAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
+                                            {{ number_format($netAfterShare, 0) }}
+                                        </span>
+                                    @else
+                                        <span class="text-gray-400">—</span>
+                                    @endif
+                                </td>
+                            @endfor
+                            @php
+                                $yearlyNetAfterShare = $incomeCategories->sum('yearly_total')
+                                    - $expenseCategories->sum('yearly_total')
+                                    - array_sum($referrerOwedByMonth);
+                            @endphp
+                            <td class="px-3 py-2 text-center text-sm bg-indigo-100 dark:bg-indigo-900/40">
+                                <span class="{{ $yearlyNetAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
+                                    {{ number_format($yearlyNetAfterShare, 0) }}
+                                </span>
                             </td>
                         </tr>
                     @endif

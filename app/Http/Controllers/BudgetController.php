@@ -246,6 +246,9 @@ class BudgetController extends Controller
         $referrerOwedByMonth = app(\App\Services\ReportDataService::class)
             ->getReferrerShareOwedByMonth(Auth::user(), (int) $year);
 
+        // Net figures shown under the two interest rows.
+        $netInterest = $this->netInterestByMonth((int) $year);
+
         return view('budgets.index', compact(
             'incomeCategories',
             'expenseCategories',
@@ -261,7 +264,8 @@ class BudgetController extends Controller
             'maxYear',
             'accounts',
             'budgetRule',
-            'referrerOwedByMonth'
+            'referrerOwedByMonth',
+            'netInterest'
         ));
     }
 
@@ -302,6 +306,28 @@ class BudgetController extends Controller
             'success' => true,
             'budget' => $budget,
         ]);
+    }
+
+    /**
+     * Interest net of costs for each month of the year, keyed by income
+     * category name then month (1-12). Uses the same calculation as the
+     * Reports page: savings interest less savings expenses, and loan interest
+     * less loan transaction costs and referrer share.
+     */
+    private function netInterestByMonth(int $year): array
+    {
+        $months = app(\App\Services\ReportDataService::class)->getMonthlyInterestIncome(
+            Auth::user(), Carbon::create($year, 1, 1), Carbon::create($year, 12, 31)
+        );
+
+        $net = ['Interest' => [], 'Loan Interest' => []];
+
+        foreach (array_values($months) as $index => $row) {
+            $net['Interest'][$index + 1] = $row['savings_net'];
+            $net['Loan Interest'][$index + 1] = $row['loan_net'];
+        }
+
+        return $net;
     }
 
     /**
