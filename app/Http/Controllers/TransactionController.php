@@ -150,8 +150,6 @@ class TransactionController extends Controller
                 MobileMoneyTypeUsage::incrementUsage(Auth::id(), $account->type, $validated['mobile_money_type']);
             }
 
-            $account->refresh();
-
             $totalAmount = $transaction->amount + ($transaction->feeTransaction?->amount ?? 0);
 
             return redirect()->route('transactions.index')

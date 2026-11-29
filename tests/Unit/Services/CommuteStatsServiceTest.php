@@ -9,6 +9,7 @@ use App\Models\CommuteSetting;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\CommuteStatsService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -305,5 +306,73 @@ class CommuteStatsServiceTest extends TestCase
 
         $this->assertFalse($summary['broke_even']);
         $this->assertEquals(400, $summary['remaining']);
+    }
+
+    // ── rideRows ──────────────────────────────────────────────────────────────
+
+    private function rowLabels(): array
+    {
+        return $this->service->rideRows($this->user->id)->pluck('label')->all();
+    }
+
+    public function test_current_week_shows_one_row_per_day()
+    {
+        $this->travelTo(Carbon::parse('2026-11-18 12:00')); // Wednesday
+
+        $this->makeRide(500, '2026-11-16');
+        $this->makeRide(500, '2026-11-18');
+        $this->makeRide(100, '2026-11-18');
+
+        $rows = $this->service->rideRows($this->user->id);
+
+        $this->assertSame(['Wed, Nov 18, 2026', 'Mon, Nov 16, 2026'], $rows->pluck('label')->all());
+        $this->assertSame(2, $rows[0]['count']);
+        $this->assertEquals(600, $rows[0]['total']);
+    }
+
+    public function test_a_week_collapses_into_one_row_once_it_ends()
+    {
+        $this->makeRide(500, '2026-11-28');
+        $this->makeRide(100, '2026-11-29');
+
+        $this->travelTo(Carbon::parse('2026-11-29 23:00')); // Sunday
+        $this->assertCount(2, $this->rowLabels());
+
+        $this->travelTo(Carbon::parse('2026-11-30 01:00')); // Monday
+        $this->assertSame(['Nov 23 – Nov 29, 2026'], $this->rowLabels());
+    }
+
+    public function test_older_rides_are_grouped_by_week_month_and_year()
+    {
+        $this->travelTo(Carbon::parse('2026-11-18 12:00'));
+
+        foreach (['2026-11-10', '2026-11-12', '2026-11-01', '2026-10-30', '2026-10-05', '2025-12-31', '2025-03-01'] as $date) {
+            $this->makeRide(100, $date);
+        }
+
+        $rows = $this->service->rideRows($this->user->id);
+
+        $this->assertSame(
+            ['Nov 9 – Nov 15, 2026', 'Nov 1, 2026', 'October 2026', '2025'],
+            $rows->pluck('label')->all()
+        );
+        $this->assertSame([2, 1, 2, 2], $rows->pluck('count')->all());
+        $this->assertEquals(700, $rows->sum('total'));
+    }
+
+    public function test_current_week_stays_daily_across_a_month_boundary()
+    {
+        $this->travelTo(Carbon::parse('2026-12-02 12:00'));
+
+        $this->makeRide(500, '2026-11-30');
+
+        $this->assertSame(['Mon, Nov 30, 2026'], $this->rowLabels());
+    }
+
+    public function test_ride_rows_exclude_other_users()
+    {
+        $this->makeRide(500, null, User::factory()->create());
+
+        $this->assertSame([], $this->rowLabels());
     }
 }

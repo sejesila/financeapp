@@ -62,29 +62,25 @@ describe('Commute Page', function () {
 
     it('only lists the rides of the logged in user', function () {
         $user = User::factory()->create();
-        $mine = makeCommuteRide($user);
+        makeCommuteRide($user);
         makeCommuteRide(User::factory()->create());
 
-        $response = $this->actingAs($user)->get(route('commute.index'));
+        $rows = $this->actingAs($user)->get(route('commute.index'))->viewData('rows');
 
-        expect($response->viewData('rides')->pluck('id')->all())->toBe([$mine->id]);
+        expect($rows)->toHaveCount(1)
+            ->and($rows[0]['count'])->toBe(1);
     });
 
-    it('paginates rides at 15 per page, newest first', function () {
+    it('totals several rides of one day in a single row', function () {
         $user = User::factory()->create();
-        $oldest = makeCommuteRide($user, ['date' => now()->subDays(20)->toDateString()]);
+        makeCommuteRide($user, ['fare_saved' => 500]);
+        makeCommuteRide($user, ['fare_saved' => 100]);
 
-        foreach (range(1, 15) as $i) {
-            makeCommuteRide($user);
-        }
+        $rows = $this->actingAs($user)->get(route('commute.index'))->viewData('rows');
 
-        $rides = $this->actingAs($user)
-            ->get(route('commute.index'))
-            ->viewData('rides');
-
-        expect($rides->total())->toBe(16)
-            ->and($rides->count())->toBe(15)
-            ->and($rides->pluck('id')->all())->not->toContain($oldest->id);
+        expect($rows)->toHaveCount(1)
+            ->and($rows[0]['count'])->toBe(2)
+            ->and($rows[0]['total'])->toEqual(600);
     });
 });
 

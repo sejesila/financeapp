@@ -10,12 +10,20 @@
                     Track your rides and when the bike pays for itself
                 </p>
             </div>
-            <a href="{{ route('transactions.create') }}"
-               class="inline-flex w-full sm:w-auto items-center justify-center gap-2
-                      rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white
-                      hover:bg-indigo-700 shadow-md hover:shadow-lg transition-all duration-200">
-                + Add Bike Expense
-            </a>
+            <div class="flex flex-col gap-2 sm:flex-row">
+                <button type="button" onclick="document.getElementById('expensesModal').showModal()"
+                        class="inline-flex w-full sm:w-auto items-center justify-center gap-2
+                               rounded-xl border border-indigo-600 px-4 py-2.5 text-sm font-medium text-indigo-600
+                               hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-gray-700 transition-all duration-200">
+                    View Bike Expenses
+                </button>
+                <a href="{{ route('transactions.create') }}"
+                   class="inline-flex w-full sm:w-auto items-center justify-center gap-2
+                          rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white
+                          hover:bg-indigo-700 shadow-md hover:shadow-lg transition-all duration-200">
+                    + Add Bike Expense
+                </a>
+            </div>
         </div>
     </x-slot>
 
@@ -121,37 +129,39 @@
                 <table class="w-full text-sm">
                     <thead class="bg-gray-50 dark:bg-gray-700/60 text-gray-700 dark:text-gray-300">
                     <tr class="text-xs uppercase tracking-wide">
-                        <th class="px-4 py-3 text-left font-semibold">Date</th>
+                        <th class="px-4 py-3 text-left font-semibold">Period</th>
+                        <th class="px-4 py-3 text-right font-semibold">Rides</th>
                         <th class="px-4 py-3 text-right font-semibold">Avoided</th>
                         <th class="px-4 py-3 text-center font-semibold">Action</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-                    @forelse ($rides as $ride)
+                    @forelse ($rows as $row)
                         <tr class="hover:bg-blue-50/40 dark:hover:bg-gray-700/50 transition-colors duration-150">
-                            <td class="px-4 py-3 text-gray-800 dark:text-gray-200">
-                                {{ $ride->date->format('M d, Y') }}
-                            </td>
+                            <td class="px-4 py-3 text-gray-800 dark:text-gray-200">{{ $row['label'] }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums text-gray-700 dark:text-gray-300">{{ $row['count'] }}</td>
                             <td class="px-4 py-3 text-right font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                                {{ number_format($ride->fare_saved) }}
+                                {{ number_format($row['total']) }}
                             </td>
-                            <td class="px-4 py-3 text-center">
-                                @if ($ride->canBeDeleted())
-                                    <form method="POST" action="{{ route('commute.rides.destroy', $ride) }}"
-                                          onsubmit="return confirm('Remove this ride?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit"
-                                                class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 transition-colors">
-                                            Delete
-                                        </button>
-                                    </form>
-                                @endif
+                            <td class="px-4 py-3">
+                                <div class="flex flex-wrap justify-center gap-1.5">
+                                    @foreach ($row['deletable'] as $ride)
+                                        <form method="POST" action="{{ route('commute.rides.destroy', $ride) }}"
+                                              onsubmit="return confirm('Remove this ride of KES {{ number_format($ride->fare_saved) }}?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit"
+                                                    class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 transition-colors">
+                                                Delete{{ $row['count'] > 1 ? ' ' . number_format($ride->fare_saved) : '' }}
+                                            </button>
+                                        </form>
+                                    @endforeach
+                                </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="3" class="px-4 py-16 text-center">
+                            <td colspan="4" class="px-4 py-16 text-center">
                                 <div class="flex flex-col items-center gap-2">
                                     <span class="text-4xl">🚲</span>
                                     <p class="text-gray-500 dark:text-gray-400">No rides yet.</p>
@@ -163,27 +173,57 @@
                 </table>
             </div>
 
-            {{-- Pagination --}}
-            @if ($rides->hasPages())
-                <div class="flex items-center justify-center gap-3">
-                    @if (! $rides->onFirstPage())
-                        <a href="{{ $rides->previousPageUrl() }}"
-                           class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-indigo-600 hover:text-white transition-all">
-                            ← Prev
-                        </a>
-                    @endif
-                    <span class="text-sm text-gray-500 dark:text-gray-400 px-2">
-                        Page {{ $rides->currentPage() }} of {{ $rides->lastPage() }}
-                    </span>
-                    @if ($rides->hasMorePages())
-                        <a href="{{ $rides->nextPageUrl() }}"
-                           class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-indigo-600 hover:text-white transition-all">
-                            Next →
-                        </a>
-                    @endif
-                </div>
-            @endif
-
         </div>
     </div>
+    {{-- Bike expenses modal --}}
+    <dialog id="expensesModal" onclick="if (event.target === this) this.close()"
+            class="m-auto w-[calc(100%-2rem)] max-w-2xl rounded-2xl bg-white dark:bg-gray-800 p-0 shadow-xl backdrop:bg-gray-900/50">
+        <div class="p-4 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-gray-900 dark:text-white">Bike Expenses</h3>
+                <button type="button" onclick="document.getElementById('expensesModal').close()" aria-label="Close"
+                        class="text-2xl leading-none text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">&times;</button>
+            </div>
+
+            <div class="max-h-[60vh] overflow-y-auto">
+                <table class="w-full text-sm">
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                    @forelse ($expenses as $expense)
+                        <tr>
+                            <td class="py-3 pr-3">
+                                <a href="{{ route('transactions.show', $expense) }}"
+                                   class="font-medium text-gray-800 dark:text-gray-200 hover:text-indigo-600">
+                                    {{ $expense->description }}
+                                </a>
+                                <div class="text-xs text-gray-400 dark:text-gray-500">
+                                    {{ \Carbon\Carbon::parse($expense->date)->format('M d, Y') }}
+                                    · {{ $expense->account->name ?? '—' }}
+                                </div>
+                            </td>
+                            <td class="py-3 text-right whitespace-nowrap">
+                                <div class="font-bold tabular-nums text-red-600 dark:text-red-400">
+                                    {{ number_format($expense->amount) }}
+                                </div>
+                                @if ($expense->feeTransaction)
+                                    <div class="text-xs tabular-nums text-gray-400 dark:text-gray-500">
+                                        +{{ number_format($expense->feeTransaction->amount) }} fee
+                                    </div>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td class="py-10 text-center text-gray-500 dark:text-gray-400">No bike expenses yet.</td>
+                        </tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-4 flex justify-between border-t border-gray-200 dark:border-gray-700 pt-4 text-sm font-bold text-gray-900 dark:text-white">
+                <span>Total (including fees)</span>
+                <span class="tabular-nums">KES {{ number_format($stats['spent']) }}</span>
+            </div>
+        </div>
+    </dialog>
 </x-app-layout>

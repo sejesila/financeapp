@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CommuteRide;
 use App\Models\CommuteSetting;
+use App\Models\Transaction;
 use App\Services\CommuteStatsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,13 +18,17 @@ class CommuteController extends Controller
     {
         $setting = CommuteSetting::forUser(Auth::id());
 
+
         return view('commute.index', [
             'setting' => $setting,
             'stats'   => $this->stats->summary($setting),
-            'rides'   => CommuteRide::where('user_id', Auth::id())
+            'rows' => $this->stats->rideRows(Auth::id()),
+            'expenses' => Transaction::with(['account', 'feeTransaction'])
+                ->where('user_id', Auth::id())
+                ->where('category_id', $setting->category_id)
                 ->orderByDesc('date')
                 ->orderByDesc('id')
-                ->paginate(15),
+                ->get(),
         ]);
     }
 
