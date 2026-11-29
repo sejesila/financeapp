@@ -9,6 +9,7 @@
             'School Fees & Supplies' => 'Fees',
             'Referrer Commission'    => 'Commission',
             'Loan Transaction Fees'  => 'Loan Txn fees',
+            'Bike Commute'           =>  'Bike'
         ];
         $displayName = fn ($name) => $shortNames[$name] ?? $name;
     @endphp
