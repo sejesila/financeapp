@@ -20,6 +20,7 @@ use App\Models\Transaction;
 use App\Models\Transfer;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -1346,16 +1347,55 @@ class ReportDataService
     }
 
     /**
+     * Expenses that reduce savings interest: expense transactions on the active
+     * savings accounts, as on the account page, minus anything that isn't a
+     * cost of saving or is already deducted from loan interest.
+     */
+    private function savingsCostsQuery(User $user, Carbon $startDate, Carbon $endDate): Builder
+    {
+        $savingsAccountIds = Account::where('user_id', $user->id)
+            ->where('type', 'savings')
+            ->where('is_active', true)
+            ->pluck('id');
+
+        $disbursementIds = LoanGiven::where('user_id', $user->id)
+            ->whereNotNull('disbursement_transaction_id')
+            ->pluck('disbursement_transaction_id');
+
+        $excludedCategories = array_merge(
+            self::NON_SPENDING_CATEGORY_NAMES, // e.g. money lent out is not a cost
+            ['Referrer Commission']            // counted as the loans' referrer share
+        );
+
+        return Transaction::whereIn('account_id', $savingsAccountIds)
+            ->whereBetween('date', [$startDate, $endDate])
+            ->whereHas('category', fn($q) => $q->where('type', 'expense')
+                ->whereNotIn('name', $excludedCategories))
+            ->where(fn($q) => $q->whereNull('payment_method')
+                ->orWhere('payment_method', '!=', 'Client Fund'))
+            // Fees on loan disbursements are already in the loan costs.
+            ->where(fn($q) => $q->whereNull('fee_for_transaction_id')
+                ->orWhereNotIn('fee_for_transaction_id', $disbursementIds));
+    }
+
+    /**
      * Public summary of interest income for an arbitrary period — savings
-     * account interest plus interest earned on closed loans given, broken
-     * out and totaled. Used by screens (e.g. Reports index) that want this
+     * account interest plus interest earned on loans given, gross and net of
+     * savings expenses, loan transaction costs and referrer share. Used by screens (e.g. Reports index) that want this
      * figure without generating a full report via generateReport().
      *
      * Returns:
      *   [
-     *       'total'                => float,
+     *       'total'                => float,  // gross
      *       'savings_interest'     => float,
      *       'loan_given_interest'  => float,
+     *       'savings_costs'        => float,
+     *       'loan_costs'           => float,
+     *       'referrer_share'       => float,
+     *       'deductions'           => float,
+     *       'savings_net'          => float,
+     *       'loan_net'             => float,
+     *       'net'                  => float,
      *   ]
      */
     public function getInterestIncomeSummary(User $user, Carbon $startDate, Carbon $endDate): array
@@ -1363,18 +1403,39 @@ class ReportDataService
         $savingsInterest = (float)$this->getInvestmentIncome($user, $startDate, $endDate)['total'];
         $loanGivenInterest = $this->getLoanGivenInterestIncome($user, $startDate, $endDate);
 
+        $from = $startDate->copy()->startOfDay();
+        $to = $endDate->copy()->endOfDay();
+
+        $savingsCosts = (float)$this->savingsCostsQuery($user, $from, $to)->sum('amount');
+
+        // Same cost and referrer rules as the Loans Given page.
+        $loanStats = $this->getLoansGivenStats($user, $from, $to);
+        $loanCosts = $loanStats['transaction_costs'];
+        $referrerShare = $loanStats['referrer_cut'];
+
+        $gross = $savingsInterest + $loanGivenInterest;
+        $deductions = $savingsCosts + $loanCosts + $referrerShare;
+
         return [
-            'total' => $savingsInterest + $loanGivenInterest,
+            'total' => $gross,
             'savings_interest' => $savingsInterest,
             'loan_given_interest' => $loanGivenInterest,
+            'savings_costs' => $savingsCosts,
+            'loan_costs' => $loanCosts,
+            'referrer_share' => $referrerShare,
+            'deductions' => $deductions,
+            'savings_net' => $savingsInterest - $savingsCosts,
+            'loan_net' => $loanGivenInterest - $loanCosts - $referrerShare,
+            'net' => $gross - $deductions,
         ];
     }
 
     /**
      * Interest income for every calendar month from $from to $to, keyed 'Y-m'.
-     * Same rules as getInterestIncomeSummary() (see getInvestmentIncome() and
-     * getLoanGivenInterestIncome(); change them together), but the number of
-     * queries stays the same however many months are requested.
+     * Same rules as getInterestIncomeSummary() (see getInvestmentIncome(),
+     * getLoanGivenInterestIncome() and LoanBookStatsService::compute(); change
+     * them together), but the number of queries stays the same however many
+     * months are requested.
      */
     public function getMonthlyInterestIncome(User $user, Carbon $from, Carbon $to): array
     {
@@ -1421,6 +1482,53 @@ class ReportDataService
                 fn($l) => max(0, (float)$l->interest_amount - ($recognizedByLoan[$l->id] ?? 0))
             ));
 
+        // ── Deductions ────────────────────────────────────────────────────
+        $sumByMonth = fn(Builder $query) => $query
+            ->selectRaw('date, SUM(amount) as total')
+            ->groupBy('date')
+            ->toBase()
+            ->get()
+            ->groupBy(fn($row) => $monthKey($row->date))
+            ->map(fn($g) => (float)$g->sum('total'));
+
+        $savingsCostsByMonth = $sumByMonth($this->savingsCostsQuery($user, $start, $end));
+
+        // Disbursement fees belong to the month the loan went out.
+        $disbursed = LoanGiven::where('user_id', $user->id)
+            ->whereBetween('disbursed_date', [$start, $end])
+            ->whereNotNull('disbursement_transaction_id')
+            ->get();
+
+        $feeByDisbursement = Transaction::where('is_transaction_fee', true)
+            ->whereIn('fee_for_transaction_id', $disbursed->pluck('disbursement_transaction_id'))
+            ->selectRaw('fee_for_transaction_id, SUM(amount) as fee')
+            ->groupBy('fee_for_transaction_id')
+            ->pluck('fee', 'fee_for_transaction_id');
+
+        $disbursementFeesByMonth = $disbursed
+            ->groupBy(fn($l) => $monthKey($l->disbursed_date))
+            ->map(fn($g) => (float)$g->sum(
+                fn($l) => (float)($feeByDisbursement[$l->disbursement_transaction_id] ?? 0)
+            ));
+
+        // Referrer-float transfer fees, by transfer date.
+        $remittanceFeesByMonth = LoanGiven::where('user_id', $user->id)->exists()
+            ? $sumByMonth(Transaction::where('is_transaction_fee', true)
+                ->whereNotNull('transfer_id')
+                ->whereIn('account_id', Account::withoutGlobalScopes()
+                    ->where('user_id', $user->id)
+                    ->where('type', 'referrer_float')
+                    ->pluck('id'))
+                ->whereBetween('date', [$start, $end]))
+            : collect();
+
+        // Referrer share (paid and owed, not kept), by payment date.
+        $referrerShareByMonth = $allPayments
+            ->filter(fn($p) => Carbon::parse($p->payment_date)->between($start, $end)
+                && !$p->referrer_commission_kept)
+            ->groupBy(fn($p) => $monthKey($p->payment_date))
+            ->map(fn($g) => (float)$g->sum('referrer_commission'));
+
         $months = [];
 
         for ($month = $start->copy(); $month->lte($end); $month->addMonth()) {
@@ -1428,10 +1536,22 @@ class ReportDataService
             $savings = $savingsByMonth[$key] ?? 0.0;
             $loans = ($paymentInterestByMonth[$key] ?? 0.0) + ($residualInterestByMonth[$key] ?? 0.0);
 
+            $savingsCosts = $savingsCostsByMonth[$key] ?? 0.0;
+            $loanCosts = ($disbursementFeesByMonth[$key] ?? 0.0) + ($remittanceFeesByMonth[$key] ?? 0.0);
+            $referrerShare = $referrerShareByMonth[$key] ?? 0.0;
+            $deductions = $savingsCosts + $loanCosts + $referrerShare;
+
             $months[$key] = [
                 'total' => $savings + $loans,
                 'savings_interest' => $savings,
                 'loan_given_interest' => $loans,
+                'savings_costs' => $savingsCosts,
+                'loan_costs' => $loanCosts,
+                'referrer_share' => $referrerShare,
+                'deductions' => $deductions,
+                'savings_net' => $savings - $savingsCosts,
+                'loan_net' => $loans - $loanCosts - $referrerShare,
+                'net' => $savings + $loans - $deductions,
             ];
         }
 

@@ -159,13 +159,17 @@
             </x-report-card>
 
             <x-report-card
-                title="Interest Income This Period"
-                :value="$interestIncome['total']"
-                color="green">
-                @if($interestIncome['total'] > 0)
+                title="Net Interest This Period"
+                :value="$interestIncome['net']"
+                :color="$interestIncome['net'] >= 0 ? 'green' : 'orange'">
+                @if($interestIncome['total'] > 0 || $interestIncome['deductions'] > 0)
                     <p class="text-xs mt-1 text-gray-500">
-                        Savings: {{ number_format($interestIncome['savings_interest'], 0) }}
-                        &bull; Loans given: {{ number_format($interestIncome['loan_given_interest'], 0) }}
+                        Gross: {{ number_format($interestIncome['total'], 0) }}
+                        &bull; Deductions: {{ number_format($interestIncome['deductions'], 0) }}
+                    </p>
+                    <p class="text-xs mt-0.5 text-gray-500">
+                        Net savings: {{ number_format($interestIncome['savings_net'], 0) }}
+                        &bull; Net loans: {{ number_format($interestIncome['loan_net'], 0) }}
                     </p>
                 @endif
                 @if($interestChange !== null)
@@ -188,7 +192,7 @@
             <div class="rounded-lg border bg-white p-4 md:p-6 shadow-sm">
                 <h3 class="text-base md:text-lg font-semibold mb-1">💰 Salary Saved to Savings</h3>
                 <p class="text-xs text-gray-500 mb-4">
-                    Transfers to savings accounts within 72 hours of receiving salary
+                    Transfers to savings accounts within 48 hours of receiving salary
                 </p>
 
                 <div class="space-y-3">
@@ -229,10 +233,10 @@
         {{-- Interest Income Trend --}}
         <div class="rounded-lg border bg-white p-4 md:p-6 shadow-sm">
             <h3 class="text-base md:text-lg font-semibold mb-1">
-                Interest Income Trend
+                Interest Income: Gross vs Net
             </h3>
             <p class="text-xs text-gray-500 mb-4">
-                Monthly interest, {{ $interestTrend['labels'][0] }} to {{ $interestTrend['labels'][11] }}
+                Net is after savings expenses, loan costs and referrer share. {{ $interestTrend['labels'][0] }} to {{ $interestTrend['labels'][11] }}
             </p>
 
             <div class="relative h-64 md:h-72">
@@ -305,21 +309,29 @@
                 labels: @json($interestTrend['labels']),
                 datasets: [
                     {
-                        label: 'Total interest',
-                        data: @json($interestTrend['total']),
+                        label: 'Net interest',
+                        data: @json($interestTrend['net']),
                         borderColor: '#15803D',
                         backgroundColor: '#15803D',
                         borderWidth: 3
                     },
                     {
-                        label: 'Loans given',
+                        label: 'Gross interest',
+                        data: @json($interestTrend['gross']),
+                        borderColor: '#9CA3AF',
+                        backgroundColor: '#9CA3AF',
+                        borderWidth: 2,
+                        borderDash: [6, 4]
+                    },
+                    {
+                        label: 'Net loans',
                         data: @json($interestTrend['loans']),
                         borderColor: '#6366F1',
                         backgroundColor: '#6366F1',
                         borderWidth: 2
                     },
                     {
-                        label: 'Savings',
+                        label: 'Net savings',
                         data: @json($interestTrend['savings']),
                         borderColor: '#F59E0B',
                         backgroundColor: '#F59E0B',

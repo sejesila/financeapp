@@ -135,7 +135,7 @@ class ReportsController extends Controller
 
             $previousInterest = (float) $reportDataService->getInterestIncomeSummary(
                 auth()->user(), $previousStartDate, $previousEndDate
-            )['total'];
+            )['net'];
         }
 
         // Percentage change vs the previous period (null = nothing to compare to).
@@ -146,7 +146,7 @@ class ReportsController extends Controller
         $incomeChange   = $previousStartDate ? $this->percentChange((float) $totalIncome, $previousIncome) : null;
         $expenseChange  = $previousStartDate ? $this->percentChange((float) $totalExpenses, $previousExpenses) : null;
         $netChange      = $previousStartDate ? $this->percentChange((float) $netCashFlow, $previousNet) : null;
-        $interestChange = $previousStartDate ? $this->percentChange((float) $interestIncome['total'], $previousInterest) : null;
+        $interestChange = $previousStartDate ? $this->percentChange((float) $interestIncome['net'], $previousInterest) : null;
 
         // Get accounts for the FAB component
         $accounts = Account::where('user_id', Auth::id())
@@ -227,9 +227,10 @@ class ReportsController extends Controller
 
         return [
             'labels'  => array_map(fn ($key) => Carbon::parse($key . '-01')->format('M y'), array_keys($months)),
-            'total'   => $series('total'),
-            'savings' => $series('savings_interest'),
-            'loans'   => $series('loan_given_interest'),
+            'gross'   => $series('total'),
+            'net'     => $series('net'),
+            'savings' => $series('savings_net'),
+            'loans'   => $series('loan_net'),
         ];
     }
 
