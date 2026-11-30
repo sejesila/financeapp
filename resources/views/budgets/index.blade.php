@@ -260,20 +260,6 @@
                             </div>
                         </div>
 
-                        {{-- Net Income Card --}}
-                        <div class="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg shadow-sm p-4 border-2 border-blue-200 dark:border-blue-800">
-                            <div class="flex items-center justify-between">
-                                <h4 class="font-semibold text-blue-800 dark:text-blue-200">
-                                    NET INCOME
-                                </h4>
-                                @php
-                                    $netAmount = $monthIncome - $monthExpense;
-                                @endphp
-                                <span class="text-xl font-bold {{ $netAmount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
-                                    {{ number_format($netAmount, 0) }}
-                                </span>
-                            </div>
-                        </div>
                         {{-- Referrer share owed (Mobile) --}}
                         @if(($referrerOwedByMonth[$m] ?? 0) > 0)
                             <div class="bg-amber-50 dark:bg-amber-900/20 rounded-lg shadow-sm p-3 border border-amber-200 dark:border-amber-800">
@@ -283,15 +269,23 @@
                                         −{{ number_format($referrerOwedByMonth[$m], 0) }}
                                     </span>
                                 </div>
-                                @php $netAfterShare = $netAmount - $referrerOwedByMonth[$m]; @endphp
-                                <div class="flex items-center justify-between mt-2 pt-2 border-t border-amber-200 dark:border-amber-800">
-                                    <span class="text-xs font-semibold text-gray-800 dark:text-gray-200">Net after referrer share</span>
-                                    <span class="font-bold {{ $netAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
-                                        {{ number_format($netAfterShare, 0) }}
-                                    </span>
-                                </div>
                             </div>
                         @endif
+
+                        {{-- Net Income Card --}}
+                        <div class="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg shadow-sm p-4 border-2 border-blue-200 dark:border-blue-800">
+                            <div class="flex items-center justify-between">
+                                <h4 class="font-semibold text-blue-800 dark:text-blue-200">
+                                    NET INCOME
+                                </h4>
+                                @php
+                                    $netAmount = $monthIncome - $monthExpense - ($referrerOwedByMonth[$m] ?? 0);
+                                @endphp
+                                <span class="text-xl font-bold {{ $netAmount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
+                                    {{ number_format($netAmount, 0) }}
+                                </span>
+                            </div>
+                        </div>
 
                         {{-- Savings Withdrawal Context (Mobile) --}}
                         @php
@@ -359,22 +353,14 @@
                 <div class="flex items-center justify-between pt-2">
                     <span class="font-semibold text-gray-800 dark:text-gray-200">Net Income</span>
                     @php
-                        $yearlyNet = $incomeCategories->sum('yearly_total') - $expenseCategories->sum('yearly_total');
+                        $yearlyNet = $incomeCategories->sum('yearly_total')
+                            - $expenseCategories->sum('yearly_total')
+                            - array_sum($referrerOwedByMonth);
                     @endphp
                     <span class="text-lg font-bold {{ $yearlyNet < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
                         {{ number_format($yearlyNet, 0) }}
                     </span>
                 </div>
-
-                @if(array_sum($referrerOwedByMonth) > 0)
-                    @php $yearlyNetAfterShare = $yearlyNet - array_sum($referrerOwedByMonth); @endphp
-                    <div class="flex items-center justify-between pt-2 border-t border-gray-200 dark:border-gray-700">
-                        <span class="text-sm text-gray-600 dark:text-gray-400">Net after referrer share</span>
-                        <span class="font-bold {{ $yearlyNetAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
-                            {{ number_format($yearlyNetAfterShare, 0) }}
-                        </span>
-                    </div>
-                @endif
             </div>
         </div>
 
@@ -688,6 +674,24 @@
                         </td>
                     </tr>
 
+                    @if(array_sum($referrerOwedByMonth) > 0)
+                        <tr class="bg-amber-50 dark:bg-amber-900/20 border-t border-amber-200">
+                            <td class="px-3 py-2 text-sm italic text-amber-700 dark:text-amber-300">Referrer share owed</td>
+                            @for($m = 1; $m <= 12; $m++)
+                                <td class="px-2 py-2 text-center text-sm">
+                                    @if(($referrerOwedByMonth[$m] ?? 0) > 0)
+                                        <span class="text-amber-700 font-medium">−{{ number_format($referrerOwedByMonth[$m], 0) }}</span>
+                                    @else
+                                        <span class="text-gray-400">—</span>
+                                    @endif
+                                </td>
+                            @endfor
+                            <td class="px-3 py-2 text-center text-sm font-semibold bg-amber-100 text-amber-700">
+                                −{{ number_format(array_sum($referrerOwedByMonth), 0) }}
+                            </td>
+                        </tr>
+                    @endif
+
                     {{-- NET INCOME --}}
                     <tr class="bg-blue-200 dark:bg-blue-800 font-bold text-gray-800 dark:text-gray-200">
                         <td class="px-3 py-2">NET INCOME</td>
@@ -709,7 +713,7 @@
                                     $monthExpenseBudget += $budgets->get($key)->amount ?? 0;
                                 }
 
-                                $netAmount = $monthIncome - $monthExpense;
+                                $netAmount = $monthIncome - $monthExpense - ($referrerOwedByMonth[$m] ?? 0);
                                 $netBudget = $monthIncomeBudget - $monthExpenseBudget;
                                 $netVariance = $netAmount - $netBudget;
                             @endphp
@@ -728,7 +732,9 @@
                         @endfor
                         <td class="px-3 py-2 text-center bg-indigo-200 dark:bg-indigo-800">
                             @php
-                                $yearlyNet = $incomeCategories->sum('yearly_total') - $expenseCategories->sum('yearly_total');
+                                $yearlyNet = $incomeCategories->sum('yearly_total')
+                                    - $expenseCategories->sum('yearly_total')
+                                    - array_sum($referrerOwedByMonth);
                                 $yearlyNetBudget = $incomeCategories->sum('yearly_budget') - $expenseCategories->sum('yearly_budget');
                                 $yearlyNetVariance = $yearlyNet - $yearlyNetBudget;
                             @endphp
@@ -740,52 +746,6 @@
                             </div>
                         </td>
                     </tr>
-                    @if(array_sum($referrerOwedByMonth) > 0)
-                        <tr class="bg-amber-50 dark:bg-amber-900/20 border-t border-amber-200">
-                            <td class="px-3 py-2 text-sm italic text-amber-700 dark:text-amber-300">Referrer share owed</td>
-                            @for($m = 1; $m <= 12; $m++)
-                                <td class="px-2 py-2 text-center text-sm">
-                                    @if(($referrerOwedByMonth[$m] ?? 0) > 0)
-                                        <span class="text-amber-700 font-medium">−{{ number_format($referrerOwedByMonth[$m], 0) }}</span>
-                                    @else
-                                        <span class="text-gray-400">—</span>
-                                    @endif
-                                </td>
-                            @endfor
-                            <td class="px-3 py-2 text-center text-sm font-semibold bg-amber-100 text-amber-700">
-                                −{{ number_format(array_sum($referrerOwedByMonth), 0) }}
-                            </td>
-                        </tr>
-                        <tr class="bg-blue-50 dark:bg-blue-900/20 font-semibold text-gray-800 dark:text-gray-200">
-                            <td class="px-3 py-2 text-sm whitespace-nowrap">Net after referrer share</td>
-                            @for($m = 1; $m <= 12; $m++)
-                                @php
-                                    $monthIncome = $incomeCategories->sum(fn ($c) => $actuals[$c->id][$m] ?? 0);
-                                    $monthExpense = $expenseCategories->sum(fn ($c) => $actuals[$c->id][$m] ?? 0);
-                                    $netAfterShare = $monthIncome - $monthExpense - ($referrerOwedByMonth[$m] ?? 0);
-                                @endphp
-                                <td class="px-2 py-2 text-center text-sm">
-                                    @if($netAfterShare != 0)
-                                        <span class="{{ $netAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
-                                            {{ number_format($netAfterShare, 0) }}
-                                        </span>
-                                    @else
-                                        <span class="text-gray-400">—</span>
-                                    @endif
-                                </td>
-                            @endfor
-                            @php
-                                $yearlyNetAfterShare = $incomeCategories->sum('yearly_total')
-                                    - $expenseCategories->sum('yearly_total')
-                                    - array_sum($referrerOwedByMonth);
-                            @endphp
-                            <td class="px-3 py-2 text-center text-sm bg-indigo-100 dark:bg-indigo-900/40">
-                                <span class="{{ $yearlyNetAfterShare < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
-                                    {{ number_format($yearlyNetAfterShare, 0) }}
-                                </span>
-                            </td>
-                        </tr>
-                    @endif
 
                     {{-- SAVINGS WITHDRAWALS (Context Row) --}}
                     @if($savingsWithdrawals->count() > 0)
