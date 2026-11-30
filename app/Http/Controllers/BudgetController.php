@@ -237,6 +237,7 @@ class BudgetController extends Controller
         // 50/30/20 rule breakdown per month — see calculate503020Breakdown()
         // for how each bucket is derived.
         $budgetRule = $this->calculate503020Breakdown($year);
+        $ruleMonths = $this->ruleHistory((int) $minYear, (int) $year, $budgetRule);
 
         // Get accounts for the FAB component
         $accounts = Account::where('user_id', Auth::id())
@@ -265,7 +266,8 @@ class BudgetController extends Controller
             'accounts',
             'budgetRule',
             'referrerOwedByMonth',
-            'netInterest'
+            'netInterest',
+            'ruleMonths'
         ));
     }
 
@@ -643,7 +645,10 @@ class BudgetController extends Controller
     private function calculateSalaryTriggeredSavingsByMonth(int $year): array
     {
         $salaryTransactions = Transaction::where('user_id', Auth::id())
-            ->whereYear('date', $year)
+            ->whereBetween('date', [
+                Carbon::create($year, 1, 1)->subHours(self::SALARY_TO_SAVINGS_WINDOW_HOURS)->toDateTimeString(),
+                Carbon::create($year, 12, 31)->endOfDay()->toDateTimeString(),
+            ])
             ->whereHas('category', fn($q) => $q->where('name', 'like', '%salary%'))
             ->orderBy('date')
             ->get(['id', 'date', 'amount']);
@@ -678,11 +683,45 @@ class BudgetController extends Controller
                     continue; // already credited to an earlier salary's window
                 }
                 $matchedTransferIds[] = $t->id;
-                $month = Carbon::parse($t->date)->month;
+                $transferDate = Carbon::parse($t->date);
+                if ($transferDate->year !== $year) {
+                    continue;
+                }
+                $month = $transferDate->month;
                 $byMonth[$month] = ($byMonth[$month] ?? 0) + (float)$t->amount;
             }
         }
 
         return $byMonth;
+    }
+    /**
+     * 50/30/20 amounts for every month from the first to the last with activity,
+     * keyed "YYYY-MM", so the card can total any period in the browser.
+     */
+    private function ruleHistory(int $firstYear, int $pageYear, Collection $pageYearBreakdown): array
+    {
+        $currentYear = (int) date('Y');
+        $months = [];
+
+        for ($y = min($firstYear, $pageYear); $y <= max($currentYear, $pageYear); $y++) {
+            $breakdown = $y === $pageYear ? $pageYearBreakdown : $this->calculate503020Breakdown($y);
+
+            foreach ($breakdown as $m => $row) {
+                $months[sprintf('%d-%02d', $y, $m)] = [
+                    'income'  => $row->income,
+                    'needs'   => $row->needs,
+                    'wants'   => $row->wants,
+                    'savings' => $row->savings,
+                ];
+            }
+        }
+
+        // Trim empty months off both ends, but keep the month the card opens on.
+        $default = sprintf('%d-%02d', $pageYear, $pageYear === $currentYear ? (int) date('n') : 12);
+        $active = array_keys(array_filter($months, fn ($row) => array_sum($row) > 0));
+        $from = min([...$active, $default]);
+        $to = max([...$active, $default]);
+
+        return array_filter($months, fn ($key) => $key >= $from && $key <= $to, ARRAY_FILTER_USE_KEY);
     }
 }

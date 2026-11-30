@@ -317,38 +317,6 @@
                                 </div>
                             </div>
                         @endif
-
-                        {{-- 50/30/20 Rule (Mobile) --}}
-                        @php $ruleM = $budgetRule[$m]; @endphp
-                        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-4 space-y-3">
-                            <h4 class="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                                <span class="text-lg">📐</span>
-                                50/30/20 Rule
-                            </h4>
-                            @foreach([
-                                ['label' => 'Needs', 'target' => 50, 'actual' => $ruleM->needs_pct, 'amount' => $ruleM->needs, 'color' => 'blue', 'bad_if' => 'over'],
-                                ['label' => 'Wants', 'target' => 30, 'actual' => $ruleM->wants_pct, 'amount' => $ruleM->wants, 'color' => 'amber', 'bad_if' => 'over'],
-                                ['label' => 'Savings', 'target' => 20, 'actual' => $ruleM->savings_pct, 'amount' => $ruleM->savings, 'color' => 'green', 'bad_if' => 'under'],
-                            ] as $row)
-                                @php
-                                    $isBad = $row['bad_if'] === 'over' ? $row['actual'] > $row['target'] : $row['actual'] < $row['target'];
-                                @endphp
-                                <div>
-                                    <div class="flex items-center justify-between text-xs mb-1">
-                                        <span class="text-gray-600 dark:text-gray-400">{{ $row['label'] }} <span class="text-gray-400">({{ $row['target'] }}% target)</span></span>
-                                        <span class="font-medium {{ $isBad ? 'text-red-500' : 'text-gray-700 dark:text-gray-300' }}">
-                                            {{ number_format($row['amount'], 0) }} ({{ $row['actual'] }}%)
-                                        </span>
-                                    </div>
-                                    <div class="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1.5">
-                                        <div class="bg-{{ $row['color'] }}-500 h-1.5 rounded-full" style="width: {{ min(100, $row['actual']) }}%"></div>
-                                    </div>
-                                </div>
-                            @endforeach
-                            @if($ruleM->income == 0)
-                                <p class="text-xs text-amber-600">No income recorded for {{ \Carbon\Carbon::create()->month($m)->format('F') }} yet.</p>
-                            @endif
-                        </div>
                     </div>
                 @endfor
             </div>
@@ -853,87 +821,46 @@
 
         </div>
 
-        {{-- 50/30/20 Rule (Desktop only — the mobile card view above already
-             renders this per-month inside each month's card, tied to
-             `selectedMonth`. Without the `hidden lg:block` here, this
-             duplicate block would also render on mobile, always pinned to
-             $currentMonth regardless of which month tab is selected. --}}
-        <section class="hidden lg:block rounded-lg bg-white dark:bg-gray-800 p-4 sm:p-6 shadow-sm space-y-4">
-            <div class="flex items-center justify-between">
-                <div>
+        {{-- 50/30/20 Rule (mobile and desktop) --}}
+        @include('budgets.partials.rule-503020')
+
+        @if($loanStats['active_balance'] > 0)
+            {{-- Liabilities --}}
+            <section class="rounded-lg bg-white dark:bg-gray-800 p-4 sm:p-6 shadow-sm space-y-4">
+                <div class="flex items-center justify-between">
                     <h3 class="text-base sm:text-lg font-semibold text-gray-800 dark:text-gray-200">
-                        50/30/20 Rule
+                        Liabilities & Loans
                     </h3>
-                    <p class="text-xs text-gray-500">
-                        {{ \Carbon\Carbon::create()->month($currentMonth)->format('F') }} {{ $year }} vs. target
-                    </p>
+                    <a href="{{ route('loans.index') }}"
+                       class="text-xs sm:text-sm text-blue-600 hover:text-blue-800">
+                        View all →
+                    </a>
                 </div>
-            </div>
 
-            @php $rule = $budgetRule[$currentMonth]; @endphp
-
-            @foreach([
-                ['label' => 'Needs', 'target' => 50, 'actual' => $rule->needs_pct, 'amount' => $rule->needs, 'target_amount' => $rule->needs_target, 'color' => 'blue', 'bad_if' => 'over'],
-                ['label' => 'Wants', 'target' => 30, 'actual' => $rule->wants_pct, 'amount' => $rule->wants, 'target_amount' => $rule->wants_target, 'color' => 'amber', 'bad_if' => 'over'],
-                ['label' => 'Savings', 'target' => 20, 'actual' => $rule->savings_pct, 'amount' => $rule->savings, 'target_amount' => $rule->savings_target, 'color' => 'green', 'bad_if' => 'under'],
-            ] as $row)
-                @php
-                    $isBad = $row['bad_if'] === 'over' ? $row['actual'] > $row['target'] : $row['actual'] < $row['target'];
-                @endphp
-                <div>
-                    <div class="flex items-center justify-between text-sm mb-1">
-                        <span class="font-medium text-gray-700 dark:text-gray-300">{{ $row['label'] }} <span class="text-gray-400">({{ $row['target'] }}% target)</span></span>
-                        <span class="font-semibold {{ $isBad ? 'text-red-500' : 'text-gray-700 dark:text-gray-300' }}">
-                            {{ number_format($row['amount'], 0) }} ({{ $row['actual'] }}%)
-                        </span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                    <div class="rounded-lg border-l-4 border-purple-500 bg-purple-50 dark:bg-purple-900/20 p-3 sm:p-4">
+                        <p class="text-xs text-gray-500 mb-1">Loans Taken ({{ $year }})</p>
+                        <p class="text-lg sm:text-xl font-bold text-purple-600">
+                            {{ number_format($loanStats['disbursed']) }}
+                        </p>
                     </div>
-                    <div class="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-2">
-                        <div class="bg-{{ $row['color'] }}-500 h-2 rounded-full" style="width: {{ min(100, $row['actual']) }}%"></div>
+
+                    <div class="rounded-lg border-l-4 border-orange-500 bg-orange-50 dark:bg-orange-900/20 p-3 sm:p-4">
+                        <p class="text-xs text-gray-500 mb-1">Loan Payments ({{ $year }})</p>
+                        <p class="text-lg sm:text-xl font-bold text-orange-600">
+                            {{ number_format($loanStats['payments']) }}
+                        </p>
                     </div>
-                    <p class="text-xs text-gray-400 mt-0.5">Target: {{ number_format($row['target_amount'], 0) }}</p>
+
+                    <div class="rounded-lg border-l-4 border-red-500 bg-red-50 dark:bg-red-900/20 p-3 sm:p-4">
+                        <p class="text-xs text-gray-500 mb-1">Active Loan Balance</p>
+                        <p class="text-lg sm:text-xl font-bold text-red-600">
+                            {{ number_format($loanStats['active_balance']) }}
+                        </p>
+                    </div>
                 </div>
-            @endforeach
-
-            @if($rule->income == 0)
-                <p class="text-xs text-amber-600">No income recorded for {{ \Carbon\Carbon::create()->month($currentMonth)->format('F') }} yet — percentages will show once income lands.</p>
-            @endif
-        </section>
-
-        {{-- Liabilities --}}
-        <section class="rounded-lg bg-white dark:bg-gray-800 p-4 sm:p-6 shadow-sm space-y-4">
-            <div class="flex items-center justify-between">
-                <h3 class="text-base sm:text-lg font-semibold text-gray-800 dark:text-gray-200">
-                    Liabilities & Loans
-                </h3>
-                <a href="{{ route('loans.index') }}"
-                   class="text-xs sm:text-sm text-blue-600 hover:text-blue-800">
-                    View all →
-                </a>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                <div class="rounded-lg border-l-4 border-purple-500 bg-purple-50 dark:bg-purple-900/20 p-3 sm:p-4">
-                    <p class="text-xs text-gray-500 mb-1">Loans Taken ({{ $year }})</p>
-                    <p class="text-lg sm:text-xl font-bold text-purple-600">
-                        {{ number_format($loanStats['disbursed']) }}
-                    </p>
-                </div>
-
-                <div class="rounded-lg border-l-4 border-orange-500 bg-orange-50 dark:bg-orange-900/20 p-3 sm:p-4">
-                    <p class="text-xs text-gray-500 mb-1">Loan Payments ({{ $year }})</p>
-                    <p class="text-lg sm:text-xl font-bold text-orange-600">
-                        {{ number_format($loanStats['payments']) }}
-                    </p>
-                </div>
-
-                <div class="rounded-lg border-l-4 border-red-500 bg-red-50 dark:bg-red-900/20 p-3 sm:p-4">
-                    <p class="text-xs text-gray-500 mb-1">Active Loan Balance</p>
-                    <p class="text-lg sm:text-xl font-bold text-red-600">
-                        {{ number_format($loanStats['active_balance']) }}
-                    </p>
-                </div>
-            </div>
-        </section>
+            </section>
+        @endif
 
     </div>
 
