@@ -10,7 +10,7 @@ Artisan::command('inspire', function () {
 
 // ── Annual reports — January 1st at 08:00 ────────────────────────────────────
 Schedule::command('reports:send-annual')
-    ->yearlyOn(1, 1, '08:00')
+    ->yearlyOn(1, 1, '06:00')
     ->withoutOverlapping()
     ->onSuccess(fn() => \Log::info('Annual reports sent successfully'))
     ->onFailure(fn() => \Log::error('Annual reports failed'));
@@ -20,7 +20,7 @@ Schedule::command('reports:send-annual')
 // Users with an Etica savings account automatically receive their statement
 // as a PDF attachment — no separate command needed.
 Schedule::command('reports:send-monthly')
-    ->dailyAt('08:00')
+    ->dailyAt('06:00')
     ->withoutOverlapping()
     ->onSuccess(fn() => \Log::info('Monthly reports sent successfully'))
     ->onFailure(fn() => \Log::error('Monthly reports failed'));
