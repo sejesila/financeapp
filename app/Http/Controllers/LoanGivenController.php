@@ -171,7 +171,9 @@ class LoanGivenController extends Controller implements HasMiddleware
             $accounts = Account::where('user_id', Auth::id())
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get();
+                ->get()
+                ->filter(fn ($a) => (float) $a->current_balance > 100)
+                ->values();
 
             return view('loans-given.index', compact(
                 'activeLoans', 'paidLoans', 'filter', 'period', 'sort', 'referrerId', 'referrers',

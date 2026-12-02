@@ -25,7 +25,7 @@
                         </div>
                     @endif
 
-                    @if(session('error'))
+                    @if (session('error'))
                         <div class="mb-4 bg-red-50 border-l-4 border-red-400 p-4">
                             <div class="flex">
                                 <div class="flex-shrink-0">
@@ -54,7 +54,7 @@
                         @csrf
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <!-- Borrower Information -->
+                            {{-- Borrower information --}}
                             <div>
                                 <label for="borrower_name" class="block text-sm font-medium text-gray-700">Borrower Name <span class="text-red-600">*</span></label>
                                 <input type="text" id="borrower_name" name="borrower_name" value="{{ old('borrower_name') }}"
@@ -64,13 +64,13 @@
                                 @enderror
                             </div>
 
-                            <!-- Loan Details -->
+                            {{-- Loan details --}}
                             <div>
                                 <label for="account_id" class="block text-sm font-medium text-gray-700">Account <span class="text-red-600">*</span></label>
                                 <select id="account_id" name="account_id"
                                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 @error('account_id') border-red-500 @enderror" required>
                                     <option value="">Select Account</option>
-                                    @foreach($accounts as $account)
+                                    @foreach ($accounts as $account)
                                         <option value="{{ $account->id }}"
                                                 data-balance="{{ $account->current_balance }}"
                                                 data-fee-required="{{ $feeRequiredAccountIds->contains($account->id) ? '1' : '0' }}"
@@ -79,6 +79,13 @@
                                         </option>
                                     @endforeach
                                 </select>
+
+                                @if ($accounts->isEmpty())
+                                    <p class="mt-1 text-xs text-amber-600 font-medium">
+                                        No account has more than 100 available, so a loan can't be disbursed right now.
+                                    </p>
+                                @endif
+
                                 {{-- Funds are deducted from this account on disbursement.
                                      Empty by default; JS fills it only with an insufficient-balance warning. --}}
                                 <p class="mt-1 text-xs text-red-600 font-medium" id="account_balance_hint"></p>
@@ -97,7 +104,7 @@
                                 @enderror
                             </div>
 
-                            <!-- Transaction Cost — required + auto-filled for M-Pesa / Phides', optional otherwise -->
+                            {{-- Transaction cost — required + auto-filled for M-Pesa / Phides', optional otherwise --}}
                             <div>
                                 <label for="transaction_cost" class="block text-sm font-medium text-gray-700">
                                     Transaction Cost (KES)
@@ -116,13 +123,13 @@
                                 @enderror
                             </div>
 
-                            <!-- Referrer -->
+                            {{-- Referrer --}}
                             <div>
                                 <label for="referrer_id" class="block text-sm font-medium text-gray-700">Referred By</label>
                                 <select id="referrer_id" name="referrer_id"
                                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 @error('referrer_id') border-red-500 @enderror">
                                     <option value="">Direct (no referrer)</option>
-                                    @foreach($referrers as $referrer)
+                                    @foreach ($referrers as $referrer)
                                         <option value="{{ $referrer->id }}"
                                                 data-default-share="{{ $referrer->default_share_percentage }}"
                                             {{ old('referrer_id') == $referrer->id ? 'selected' : '' }}>
@@ -135,7 +142,7 @@
                                 @enderror
                             </div>
 
-                            <!-- Referrer share % — only shown/required when a referrer is picked -->
+                            {{-- Referrer share % — only shown when a referrer is picked --}}
                             <div id="referrer_share_wrapper" style="display: none;">
                                 <label for="referrer_share_percentage" class="block text-sm font-medium text-gray-700">Referrer's Share (%)</label>
                                 <input type="number" step="0.01" min="0" max="100" id="referrer_share_percentage" name="referrer_share_percentage"
@@ -147,7 +154,7 @@
                                 @enderror
                             </div>
 
-                            <!-- Dates -->
+                            {{-- Dates --}}
                             <div>
                                 <label for="disbursed_date" class="block text-sm font-medium text-gray-700">Disbursement Date <span class="text-red-600">*</span></label>
                                 <input type="date" id="disbursed_date" name="disbursed_date" value="{{ old('disbursed_date', now()->format('Y-m-d')) }}"
@@ -159,7 +166,7 @@
                             </div>
                         </div>
 
-                        <!-- Notes -->
+                        {{-- Notes --}}
                         <div>
                             <label for="notes" class="block text-sm font-medium text-gray-700">Notes</label>
                             <textarea id="notes" name="notes" rows="3"
@@ -170,7 +177,8 @@
                         </div>
 
                         <div class="flex items-center space-x-4">
-                            <button type="submit" id="submit_btn" class="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-indigo-600">
+                            <button type="submit" id="submit_btn" @disabled($accounts->isEmpty())
+                            class="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-indigo-600">
                                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                                 </svg>
@@ -196,14 +204,17 @@
             const hint = document.getElementById('account_balance_hint');
             const submitBtn = document.getElementById('submit_btn');
 
+            // Nothing to disburse from: the button is already disabled server-side.
+            const noAccounts = @json($accounts->isEmpty());
+
             // M-Pesa "send money" tiers, passed from TransactionService (single source of truth).
             const tiers = @json($sendMoneyTiers);
 
             // If the form came back from a validation error with a fee, treat it as user-entered.
-            let feeEdited = {{ old('transaction_cost') !== null && old('transaction_cost') !== '' ? 'true' : 'false' }};
+            let feeEdited = @json(old('transaction_cost') !== null && old('transaction_cost') !== '');
 
             function mpesaSendMoneyFee(amount) {
-                if (!amount || amount <= 0) return 0;
+                if (!amount || amount <= 0 || !tiers.length) return 0;
                 const tier = tiers.find(t => amount >= t.min && amount <= t.max);
                 return tier ? tier.cost : tiers[tiers.length - 1].cost;
             }
@@ -236,6 +247,11 @@
             }
 
             function checkBalance() {
+                if (noAccounts) {
+                    submitBtn.disabled = true;
+                    return;
+                }
+
                 const opt = accountSelect.options[accountSelect.selectedIndex];
                 if (!opt || !opt.value) {
                     hint.textContent = '';
@@ -257,7 +273,6 @@
                     hint.textContent = fee > 0
                         ? `⚠️ Principal + fee (${totalLabel}) exceeds available balance (${balanceLabel}). Can't record.`
                         : `⚠️ Amount (${totalLabel}) exceeds available balance (${balanceLabel}). Can't record.`;
-                    hint.className = 'mt-1 text-xs text-red-600 font-medium';
                 } else {
                     hint.textContent = '';
                 }
