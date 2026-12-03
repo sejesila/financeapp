@@ -73,7 +73,7 @@ class BudgetController extends Controller
     private const WANTS_CATEGORY_NAMES = [
         'Family',
         'Other Expenses',
-        'Better Half',
+        'Bike Commute',
         'Clothing',
         'Loan Repayment',
     ];
