@@ -280,9 +280,19 @@ class ReferrerPayoutController extends Controller
         // the paginated lists below are what the tables render.
         $referrer->load('payouts');
 
-        $loansPage = $referrer->loans()
-            ->with('payments')
+        $loanSort = $request->input('loan_sort', 'newest');
+
+        $loansQuery = $referrer->loans()->with('payments');
+
+        match ($loanSort) {
+            'active_first' => $loansQuery->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'paid' THEN 1 ELSE 2 END"),
+            'paid_first'   => $loansQuery->orderByRaw("CASE status WHEN 'paid' THEN 0 WHEN 'active' THEN 1 ELSE 2 END"),
+            default        => null,
+        };
+
+        $loansPage = $loansQuery
             ->orderByDesc('disbursed_date')
+            ->orderByDesc('id')
             ->paginate(10, ['*'], 'loans_page')
             ->withQueryString();
 
@@ -307,7 +317,7 @@ class ReferrerPayoutController extends Controller
 
         return view('referrers.show', compact(
             'referrer', 'loanStats', 'statsPeriod', 'statsStart', 'statsEnd', 'statsLabel',
-            'loansPage', 'payoutsPage'
+            'loansPage', 'payoutsPage', 'loanSort'
         ));
     }
 }

@@ -174,7 +174,16 @@
             <!-- Referred Loans -->
             <div class="bg-white overflow-hidden shadow-xl sm:rounded-lg mb-6">
                 <div class="p-4 sm:p-6">
-                    <h3 class="text-base sm:text-lg font-medium text-gray-900 mb-4">Referred Loans</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h3 class="text-base sm:text-lg font-medium text-gray-900">Referred Loans</h3>
+
+                        <div class="flex items-center gap-2">
+                            @foreach(['newest' => 'Newest', 'active_first' => 'Active first', 'paid_first' => 'Paid first'] as $key => $label)
+                                <a href="{{ request()->fullUrlWithQuery(['loan_sort' => $key, 'loans_page' => null]) }}"
+                                   class="px-3 py-1.5 rounded-full text-xs font-medium border {{ $loanSort === $key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50' }}">{{ $label }}</a>
+                            @endforeach
+                        </div>
+                    </div>
 
                     {{-- Empty check uses the full collection, so a page past the end never says "no loans". --}}
                     @if($referredLoans->isEmpty())
