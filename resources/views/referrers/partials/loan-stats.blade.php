@@ -7,7 +7,7 @@
         ['Repaid (Closed)',    ''.number_format($s['totalRepaid'], 0),             'Principal + interest, closed only',         'from-green-50 to-green-100 border-green-200'],
         ['Interest Earned',    ''.number_format($s['totalInterest'], 0),           'Incl. active rollovers',                    'from-purple-50 to-purple-100 border-purple-200'],
         ['Transaction Costs',  ''.number_format($s['totalTransactionCosts'], 0),   'Fees on disbursement',                      'from-orange-50 to-orange-100 border-orange-200'],
-        ['Net Interest',       ''.number_format($s['netInterest'], 0),             'Interest − costs − referrer share owed ('.number_format($s['referrerCut'], 0).')', 'from-emerald-50 to-emerald-100 border-emerald-200'],
+        ['Net Interest',       ''.number_format($s['netInterest'], 0),             'Interest − costs − referrer share ('.number_format($s['referrerCost'], 0).')', 'from-emerald-50 to-emerald-100 border-emerald-200'],
         ['Avg Interest Rate',  number_format($s['avgInterestRate'], 1).' %',           'Closed loans',                              'from-pink-50 to-pink-100 border-pink-200'],
         ['Repayment Rate',     number_format($s['repaymentRate'], 1).' %',             $s['repaidCount'].' of '.$s['disbursedCount'].' loans', 'from-yellow-50 to-yellow-100 border-yellow-200'],
     ];

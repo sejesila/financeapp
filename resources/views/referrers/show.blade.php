@@ -121,7 +121,55 @@
                     </div>
                 </div>
             </div>
+
             @include('referrers.partials.loan-stats')
+
+            {{-- Effective split of the profit left after costs. Follows the stats period pills. --}}
+            @php
+                $splitInterest = (float) $loanStats['totalInterest'];
+                $splitCosts    = (float) $loanStats['totalTransactionCosts'];
+                $splitHerCut   = (float) $loanStats['referrerCost'];   // paid + owed
+                $splitMyNet    = (float) $loanStats['netInterest'];
+
+                $splitPool     = $splitInterest - $splitCosts;         // profit after costs, before the split
+                $hasSplit      = $splitPool > 0;
+                $splitMyPct    = $hasSplit ? round($splitMyNet / $splitPool * 100, 1) : null;
+                $splitHerPct   = $hasSplit ? round($splitHerCut / $splitPool * 100, 1) : null;
+                $splitGrossPct = $splitInterest > 0 ? round($splitHerCut / $splitInterest * 100, 1) : null;
+            @endphp
+
+            <div class="bg-white overflow-hidden shadow-xl sm:rounded-lg mb-6">
+                <div class="p-4 sm:p-6">
+                    <div class="bg-gradient-to-br from-cyan-50 to-sky-100 rounded-lg border border-cyan-200 p-3 sm:p-4">
+                        <p class="text-xs sm:text-sm font-medium text-gray-500">Effective Net Interest Split</p>
+
+                        @if($hasSplit)
+                            <p class="text-base sm:text-lg font-semibold text-gray-900">
+                                {{ number_format($splitMyPct, 1) }}% you
+                                <span class="text-gray-400 font-normal">/</span>
+                                {{ number_format($splitHerPct, 1) }}% {{ $referrer->name }}
+                            </p>
+
+                            <div class="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                                <div class="bg-cyan-600" style="width: {{ $splitMyPct }}%"></div>
+                                <div class="bg-amber-400" style="width: {{ $splitHerPct }}%"></div>
+                            </div>
+
+                            <p class="mt-2 text-[10px] sm:text-xs leading-tight text-gray-500">
+                                Interest {{ number_format($splitInterest, 0) }} &minus; costs you bore {{ number_format($splitCosts, 0) }}
+                                = {{ number_format($splitPool, 0) }}. You keep {{ number_format($splitMyNet, 0) }},
+                                she gets {{ number_format($splitHerCut, 0) }}
+                                ({{ number_format($splitGrossPct, 1) }}% of gross interest).
+                            </p>
+                        @else
+                            <p class="text-base sm:text-lg font-semibold text-gray-900">&mdash;</p>
+                            <p class="text-[10px] sm:text-xs leading-tight text-gray-500">
+                                No profit after costs in this period.
+                            </p>
+                        @endif
+                    </div>
+                </div>
+            </div>
 
             <!-- Referred Loans -->
             <div class="bg-white overflow-hidden shadow-xl sm:rounded-lg mb-6">
