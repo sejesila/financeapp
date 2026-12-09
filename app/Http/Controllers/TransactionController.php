@@ -144,6 +144,8 @@ class TransactionController extends Controller
 
             $transaction = $this->transactionService->createTransaction($validated);
 
+            $account->refresh(); // add this line
+
             Category::find($validated['category_id'])?->increment('usage_count');
 
             if (isset($validated['mobile_money_type']) && in_array($account->type, ['mpesa', 'airtel_money'])) {
