@@ -5,9 +5,7 @@
                 <h2 class="font-semibold text-base sm:text-xl text-gray-800 dark:text-gray-200 truncate">
                     {{ $clientName }} — Expense History
                 </h2>
-                <p class="text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-                    Across all funds for this client
-                </p>
+
             </div>
             <a href="{{ route('client-funds.index', ['client' => $clientName, 'show_completed' => 1]) }}"
                class="text-xs sm:text-sm text-indigo-600 hover:text-indigo-800 whitespace-nowrap">← Back</a>
