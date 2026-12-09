@@ -1,3 +1,4 @@
+@php $hideProfit = strcasecmp($clientFilter ?? '', 'Rose Seje') === 0; @endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -43,7 +44,7 @@
             @endforeach
 
             {{-- Summary Cards --}}
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4 mb-6">
+            <div class="grid grid-cols-2 {{ $hideProfit ? 'md:grid-cols-4' : 'md:grid-cols-5' }} gap-3 sm:gap-4 mb-6">
                 <div class="bg-white dark:bg-gray-800 p-3 sm:p-4 rounded-lg shadow">
                     <p class="text-xs text-gray-600 dark:text-gray-400 mb-1">
                         {{ $clientFilter ? 'Received' : 'Total Received' }}
@@ -60,14 +61,16 @@
                         {{ number_format($summary['total_spent'], 0, '.', ',') }}
                     </p>
                 </div>
-                <div class="bg-white dark:bg-gray-800 p-3 sm:p-4 rounded-lg shadow">
-                    <p class="text-xs text-gray-600 dark:text-gray-400 mb-1">
-                        {{ $clientFilter ? 'Your Profit' : 'Total Profit' }}
-                    </p>
-                    <p class="text-lg sm:text-xl font-bold text-green-600">
-                        {{ number_format($summary['total_profit'], 0, '.', ',') }}
-                    </p>
-                </div>
+                @unless($hideProfit)
+                    <div class="bg-white dark:bg-gray-800 p-3 sm:p-4 rounded-lg shadow">
+                        <p class="text-xs text-gray-600 dark:text-gray-400 mb-1">
+                            {{ $clientFilter ? 'Your Profit' : 'Total Profit' }}
+                        </p>
+                        <p class="text-lg sm:text-xl font-bold text-green-600">
+                            {{ number_format($summary['total_profit'], 0, '.', ',') }}
+                        </p>
+                    </div>
+                @endunless
                 <div class="bg-white dark:bg-gray-800 p-3 sm:p-4 rounded-lg shadow">
                     <p class="text-xs text-gray-600 dark:text-gray-400 mb-1">
                         {{ $clientFilter ? 'Pending Balance' : 'Total Pending' }}
@@ -405,10 +408,12 @@
                                             {{ $fund->status === 'partial'   ? 'bg-blue-100 text-blue-700' : '' }}">
                                             {{ ucfirst($fund->status) }}
                                         </span>
-                                        <span class="px-2 py-1 text-xs rounded-full whitespace-nowrap
-                                            {{ $fund->type === 'commission' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-700' }}">
-                                            {{ $fund->type === 'commission' ? '💰 Profit' : '🔄 No Profit' }}
-                                        </span>
+                                        @unless($hideProfit)
+                                            <span class="px-2 py-1 text-xs rounded-full whitespace-nowrap
+                                                {{ $fund->type === 'commission' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-700' }}">
+                                                {{ $fund->type === 'commission' ? '💰 Profit' : '🔄 No Profit' }}
+                                            </span>
+                                        @endunless
                                         @php
                                             $fundBorrowed = $fund->transactions->where('is_borrowed', true)->sum('amount')
                                                 - $fund->transactions->where('type', 'return')->sum('amount');
@@ -435,7 +440,7 @@
                                         <span class="text-gray-600 dark:text-gray-400">Spent:</span>
                                         <span class="font-semibold text-orange-600 ml-1">{{ number_format($fund->amount_spent, 0, '.', ',') }}</span>
                                     </div>
-                                    @if($fund->type === 'commission')
+                                    @if($fund->type === 'commission' && !$hideProfit)
                                         <div>
                                             <span class="text-gray-600 dark:text-gray-400">Profit:</span>
                                             <span class="font-semibold text-green-600 ml-1">{{ number_format($fund->profit_amount, 0, '.', ',') }}</span>
