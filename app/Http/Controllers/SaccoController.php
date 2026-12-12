@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Account;
+use App\Models\Category;
 use App\Models\Sacco;
 use App\Models\SaccoEntry;
 use App\Models\SaccoLoan;
 use App\Models\SaccoLoanPayment;
+use App\Models\Transaction;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SaccoController extends Controller
 {
@@ -43,6 +48,11 @@ class SaccoController extends Controller
             'dividendYear'   => $sacco->pendingDividendYear(),
             'recordedMonths' => $sacco->entries()->where('kind', 'contribution')->pluck('slot')
                 ->map(fn ($s) => substr($s, -7))->unique()->values()->all(),
+            'receivingAccounts' => Account::where('user_id', Auth::id())
+                ->where('is_active', true)
+                ->whereIn('type', ['bank', 'mpesa'])
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 
@@ -216,6 +226,11 @@ class SaccoController extends Controller
             'term_months'    => 'required|integer|min:1|max:' . SaccoLoan::MAX_TERM,
             'disbursed_date' => 'required|date|before_or_equal:today',
             'existing'       => 'nullable|boolean',
+            'account_id'     => [
+                Rule::requiredIf(! $request->boolean('existing')),
+                'nullable',
+                $this->receivingAccountRule(),
+            ],
         ]);
 
         // The amount applied for is paid out in full. The fee is added to what you owe,
@@ -225,19 +240,26 @@ class SaccoController extends Controller
         $fee      = $existing ? 0 : SaccoLoan::newLoanFee($amount);
         $owed     = round($amount + $fee, 2);
 
-        SaccoLoan::create([
-            'sacco_id'       => $sacco->id,
-            'user_id'        => Auth::id(),
-            'name'           => $data['name'],
-            'principal'      => $owed,
-            'annual_rate'    => SaccoLoan::ANNUAL_RATE,
-            'term_months'    => $data['term_months'],
-            'instalment'     => SaccoLoan::pmt($owed, SaccoLoan::ANNUAL_RATE, (int) $data['term_months']),
-            'fee'            => $fee,
-            'amount_received' => $existing ? null : $amount,
-            'disbursed_date' => $data['disbursed_date'],
-            'status'         => 'active',
-        ]);
+        DB::transaction(function () use ($sacco, $data, $owed, $fee, $amount, $existing) {
+            $loan = SaccoLoan::create([
+                'sacco_id'       => $sacco->id,
+                'user_id'        => Auth::id(),
+                'name'           => $data['name'],
+                'principal'      => $owed,
+                'annual_rate'    => SaccoLoan::ANNUAL_RATE,
+                'term_months'    => $data['term_months'],
+                'instalment'     => SaccoLoan::pmt($owed, SaccoLoan::ANNUAL_RATE, (int) $data['term_months']),
+                'fee'            => $fee,
+                'amount_received' => $existing ? null : $amount,
+                'disbursed_date' => $data['disbursed_date'],
+                'status'         => 'active',
+            ]);
+
+            // A loan you already had: the money arrived earlier, so nothing is credited.
+            if (! $existing) {
+                $this->recordDisbursement($loan, (int) $data['account_id'], $amount);
+            }
+        });
 
         return back()->with('success', 'Loan added.');
     }
@@ -258,6 +280,7 @@ class SaccoController extends Controller
             'topup'       => 'required|numeric|min:0.01',
             'term_months' => 'required|integer|min:1|max:' . SaccoLoan::MAX_TERM,
             'date'        => 'required|date|before_or_equal:today',
+            'account_id'  => ['required', $this->receivingAccountRule()],
         ]);
 
         $from = $loan->refinanceEligibleFrom();
@@ -281,7 +304,7 @@ class SaccoController extends Controller
         DB::transaction(function () use ($loan, $data, $principal, $fee, $topup) {
             $loan->update(['status' => 'refinanced']);
 
-            SaccoLoan::create([
+            $newLoan = SaccoLoan::create([
                 'sacco_id'           => $loan->sacco_id,
                 'user_id'            => Auth::id(),
                 'name'               => $loan->name,
@@ -295,6 +318,9 @@ class SaccoController extends Controller
                 'status'             => 'active',
                 'refinanced_from_id' => $loan->id,
             ]);
+
+            // Only the top-up is new money.
+            $this->recordDisbursement($newLoan, (int) $data['account_id'], $topup);
         });
 
         return back()->with('success', 'Loan refinanced. You receive ' . number_format($topup, 2)
@@ -376,13 +402,17 @@ class SaccoController extends Controller
 
             DB::transaction(function () use ($loan) {
                 SaccoLoan::where('id', $loan->refinanced_from_id)->update(['status' => 'active']);
+                $this->removeDisbursement($loan);
                 $loan->delete();
             });
 
             return back()->with('success', 'Refinance undone. Your original loan is active again.');
         }
 
-        $loan->delete();
+        DB::transaction(function () use ($loan) {
+            $this->removeDisbursement($loan);
+            $loan->delete();
+        });
 
         return back()->with('success', 'Loan removed.');
     }
@@ -418,5 +448,55 @@ class SaccoController extends Controller
         }
 
         return back()->with('success', 'Payment removed.');
+    }
+
+    // ── Money received into bank / M-Pesa ─────────────────────────────────────
+
+    private function receivingAccountRule()
+    {
+        return Rule::exists('accounts', 'id')
+            ->where('user_id', Auth::id())
+            ->where('is_active', true)
+            ->whereIn('type', ['bank', 'mpesa']);
+    }
+
+    /** Credits the account as a liability, so it never counts as income. */
+    private function recordDisbursement(SaccoLoan $loan, int $accountId, float $amount): void
+    {
+        $account  = Account::findOrFail($accountId);
+        $category = Category::firstOrCreate(
+            ['user_id' => Auth::id(), 'parent_id' => null, 'name' => 'Loan Receipt'],
+            ['type' => 'liability', 'is_active' => true]
+        );
+
+        $transaction = Transaction::create([
+            'user_id'        => Auth::id(),
+            'account_id'     => $account->id,
+            'category_id'    => $category->id,
+            'amount'         => $amount,
+            'date'           => $loan->disbursed_date->toDateString(),
+            // Not "Loan disbursement": LoanController@destroy deletes rows matching that text.
+            'description'    => "Sacco loan received: {$loan->name}",
+            'payment_method' => $account->type === 'bank' ? 'Bank Transfer' : 'Mpesa',
+        ]);
+
+        $loan->update(['transaction_id' => $transaction->id]);
+        $account->updateBalance();
+        Cache::forget("account.{$account->id}.stats");
+    }
+
+    private function removeDisbursement(SaccoLoan $loan): void
+    {
+        $transaction = $loan->transaction_id ? Transaction::find($loan->transaction_id) : null;
+
+        if (! $transaction) {
+            return;
+        }
+
+        $account = $transaction->account;
+        // Permanent, so it can't be restored from the trash without its loan.
+        $transaction->forceDelete();
+        $account->updateBalance();
+        Cache::forget("account.{$account->id}.stats");
     }
 }

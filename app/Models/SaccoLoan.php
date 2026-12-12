@@ -18,6 +18,7 @@ class SaccoLoan extends Model
     protected $fillable = [
         'sacco_id', 'user_id', 'name', 'principal', 'annual_rate',
         'term_months', 'instalment', 'fee', 'amount_received', 'disbursed_date', 'status', 'refinanced_from_id',
+        'transaction_id',
     ];
 
     protected $casts = [
@@ -36,6 +37,12 @@ class SaccoLoan extends Model
                 $builder->where($builder->getModel()->getTable() . '.user_id', Auth::id());
             }
         });
+    }
+
+    /** True if this transaction is the money received from a sacco loan. */
+    public static function isDisbursement(int $transactionId): bool
+    {
+        return static::where('transaction_id', $transactionId)->exists();
     }
 
     public function sacco()

@@ -261,7 +261,7 @@
 
                                 {{-- Refinance / top-up: opens 6 months after the first repayment --}}
                                 @if($loan->canRefinance())
-                                    <details class="mt-3">
+                                    <details class="mt-3" @if(old('topup') || request('account_id')) open @endif>
                                         <summary
                                             class="cursor-pointer text-xs font-semibold text-gray-800 dark:text-gray-200">
                                             🔁 Refinance / top up
@@ -274,7 +274,7 @@
                                         </p>
                                         <form method="POST" action="{{ route('sacco.loans.refinance', $loan) }}"
                                               id="refi-form" data-outstanding="{{ round($out, 2) }}"
-                                              class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-gray-600 dark:text-gray-400">
+                                              class="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs text-gray-600 dark:text-gray-400">
                                             @csrf
                                             <label class="block">Top-up amount <input type="number" step="0.01"
                                                                                       min="0.01" name="topup"
@@ -289,9 +289,17 @@
                                                                              max="{{ now()->toDateString() }}"
                                                                              value="{{ now()->toDateString() }}"
                                                                              class="{{ $inp }}"></label>
+                                            <label class="block">Received into
+                                                <select name="account_id" required class="{{ $inp }}">
+                                                    <option value="">Choose account</option>
+                                                    @foreach($receivingAccounts as $account)
+                                                        <option value="{{ $account->id }}" @selected(old('account_id', request('account_id')) == $account->id)>{{ $account->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </label>
                                             <div id="refi-preview"
-                                                 class="sm:col-span-3 text-xs text-gray-600 dark:text-gray-400"></div>
-                                            <div class="sm:col-span-3">
+                                                 class="sm:col-span-4 text-xs text-gray-600 dark:text-gray-400"></div>
+                                            <div class="sm:col-span-4">
                                                 <button
                                                     class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm">
                                                     Refinance
@@ -369,7 +377,7 @@
                     @endforelse
 
                     @if($canAddLoan)
-                        <details class="mt-2">
+                        <details class="mt-2" @if(old('principal') || request('account_id')) open @endif>
                             <summary class="cursor-pointer text-sm font-semibold text-gray-800 dark:text-gray-200">+ Add
                                 a loan
                             </summary>
@@ -396,8 +404,17 @@
                                                                       max="{{ now()->toDateString() }}"
                                                                       value="{{ old('disbursed_date', now()->toDateString()) }}"
                                                                       class="{{ $inp }}"></label>
+                                <label class="block" id="nl-account-wrap">Received into
+                                    <select name="account_id" required class="{{ $inp }}">
+                                        <option value="">Choose account</option>
+                                        @foreach($receivingAccounts as $account)
+                                            <option value="{{ $account->id }}" @selected(old('account_id', request('account_id')) == $account->id)>{{ $account->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
                                 <label class="flex items-center gap-2 col-span-2 pt-5">
                                     <input type="checkbox" name="existing" value="1" id="nl-existing"
+                                           @checked(old('existing'))
                                            class="rounded border-gray-300">
                                     Already running (no fee). Enter what I currently owe as the amount.
                                 </label>
@@ -575,6 +592,16 @@
 
                 [nlP, nlT, nlE].forEach(el => el && el.addEventListener('input', nl));
                 nl();
+
+                // A loan that was already running brings in no new money, so no account is needed.
+                const nlWrap = document.getElementById('nl-account-wrap');
+                const toggleAccount = () => {
+                    if (!nlE || !nlWrap) return;
+                    nlWrap.classList.toggle('hidden', nlE.checked);
+                    nlWrap.querySelector('select').disabled = nlE.checked;
+                };
+                nlE && nlE.addEventListener('change', toggleAccount);
+                toggleAccount();
 
                 // Refinance preview
                 const rf = document.getElementById('refi-form');

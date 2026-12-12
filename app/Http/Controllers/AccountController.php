@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\ClientFund;
 use App\Models\RetirementFund;
 use App\Models\Sacco;
+use App\Models\SaccoLoan;
 use App\Models\Transaction;
 use App\Models\Transfer;
 use App\Services\BorrowedFundReturnService;
@@ -801,6 +802,11 @@ class AccountController extends Controller
         if ($account->user_id !== Auth::id()) abort(403);
         abort_unless((int) $transaction->account_id === (int) $account->id, 403);
 
+        if (SaccoLoan::isDisbursement($transaction->id)) {
+            return redirect()->route('sacco.index')
+                ->with('error', 'This is a sacco loan. Remove it from the sacco page.');
+        }
+
         if ($transaction->created_at->diffInMinutes(now()) > self::TOPUP_REVERSAL_WINDOW_MINUTES) {
             return redirect()->route('accounts.show', ['account' => $account, 'tab' => 'topups'])
                 ->with('error', 'Top-ups can only be reversed within 12 hours of being recorded.');
@@ -820,6 +826,11 @@ class AccountController extends Controller
     {
         if ($account->user_id !== Auth::id()) abort(403);
         abort_unless((int) $transaction->account_id === (int) $account->id, 403);
+
+        if (SaccoLoan::isDisbursement($transaction->id)) {
+            return redirect()->route('sacco.index')
+                ->with('error', 'This is a sacco loan. Remove it from the sacco page.');
+        }
 
         if ($transaction->created_at->diffInMinutes(now()) > self::TOPUP_REVERSAL_WINDOW_MINUTES) {
             return redirect()->route('accounts.show', ['account' => $account, 'tab' => 'topups'])

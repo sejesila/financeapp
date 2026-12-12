@@ -74,6 +74,15 @@
                 @error('category_id')
                 <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                 @enderror
+
+                @if(in_array($account->type, ['bank', 'mpesa']))
+                    <p class="text-sm text-gray-500 mt-2">
+                        Received a sacco loan?
+                        <a href="{{ route('sacco.index', ['account_id' => $account->id]) }}" class="text-indigo-600 hover:text-indigo-800">
+                            Record it on the sacco page
+                        </a>
+                    </p>
+                @endif
             </div>
 
             <div class="mb-4">
@@ -102,8 +111,8 @@
                 </label>
                 <input type="datetime-local" name="date" id="date" x-model="date"
                        value="{{ old('date', now()->format('Y-m-d\TH:i')) }}"
-                    class="w-full border border-gray-300 rounded px-4 py-2"
-                    required
+                       class="w-full border border-gray-300 rounded px-4 py-2"
+                       required
                 >
                 @error('date')
                 <p class="text-red-500 text-sm mt-1">{{ $message }}</p>

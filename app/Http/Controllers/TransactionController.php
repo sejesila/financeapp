@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateTransactionRequest;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\MobileMoneyTypeUsage;
+use App\Models\SaccoLoan;
 use App\Models\Transaction;
 use App\Services\MobileMoneyRates;
 use App\Services\ReportDataService;
@@ -18,11 +19,16 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Log;
+use Illuminate\Support\Facades\Log;
 
 class TransactionController extends Controller
 {
     use AuthorizesRequests;
+
+    /** 'Miscellaneous' is selectable on the form only between these dates (inclusive). */
+    private const SEASONAL_CATEGORY = 'Miscellaneous';
+    private const SEASONAL_FROM     = '2026-11-01';
+    private const SEASONAL_UNTIL    = '2027-03-05';
 
     public function __construct(
         protected TransactionService      $transactionService,
@@ -181,6 +187,11 @@ class TransactionController extends Controller
     {
         $this->authorize('update', $transaction);
 
+        if (SaccoLoan::isDisbursement($transaction->id)) {
+            return redirect()->route('sacco.index')
+                ->with('error', 'This is a Sacco loan. Manage it from the Sacco page.');
+        }
+
         if ($transaction->is_transaction_fee) {
             return redirect()->back()->with('error', 'System-generated transaction fees cannot be edited.');
         }
@@ -188,7 +199,7 @@ class TransactionController extends Controller
         // Get form data first. Pass the transaction's own account so it is always
         // selectable on the edit form, even when its balance has dropped below 1
         // (e.g. a 200 expense that took the account to 0).
-        $formData = $this->formData($transaction->account_id);
+        $formData = $this->formData($transaction->account_id, $transaction->category_id);
 
         // Override the default types with the transaction's actual type for editing
         // But also keep the original most-used types for other purposes
@@ -207,6 +218,11 @@ class TransactionController extends Controller
     public function update(UpdateTransactionRequest $request, Transaction $transaction)
     {
         $this->authorize('update', $transaction);
+
+        if (SaccoLoan::isDisbursement($transaction->id)) {
+            return redirect()->route('sacco.index')
+                ->with('error', 'This is a sacco loan. Manage it from the sacco page.');
+        }
 
         try {
             $validated = $request->validated();
@@ -227,6 +243,11 @@ class TransactionController extends Controller
     public function destroy(Transaction $transaction)
     {
         $this->authorize('delete', $transaction);
+
+        if (SaccoLoan::isDisbursement($transaction->id)) {
+            return redirect()->route('sacco.index')
+                ->with('error', 'This is a sacco loan. Manage it from the sacco page.');
+        }
 
         if ($transaction->is_transaction_fee) {
             return redirect()->back()->with('error', 'System-generated transaction fees cannot be deleted directly. Delete the main transaction instead.');
@@ -289,12 +310,12 @@ class TransactionController extends Controller
         }
     }
 
-    private function formData(?int $includeAccountId = null): array
+    private function formData(?int $includeAccountId = null, ?int $includeCategoryId = null): array
     {
         $accounts = $this->getActiveAccounts($includeAccountId);
 
         return array_merge(
-            $this->getCategoriesForForm(),
+            $this->getCategoriesForForm($includeCategoryId),
             [
                 'accounts' => $accounts,
                 'mpesaCosts' => MobileMoneyRates::costs('mpesa'),
@@ -320,7 +341,7 @@ class TransactionController extends Controller
         return $message;
     }
 
-    private function getCategoriesForForm(): array
+    private function getCategoriesForForm(?int $includeCategoryId = null): array
     {
         $excludedCategories = array_merge(
             ReportDataService::nonSpendingCategoryNames(),
@@ -372,7 +393,7 @@ class TransactionController extends Controller
             'children' => $allCategories->where('parent_id', $parent->id)->values(),
         ])->filter(fn($g) => $g['children']->isNotEmpty())->values();
 
-        $allCategoriesArray = $allCategories->map(fn($c) => [
+        $allCategoriesArray = $this->withSeasonalCategory($allCategories, $includeCategoryId)->map(fn($c) => [
             'id'          => $c->id,
             'name'        => $c->name,
             'icon'        => $c->icon,
@@ -381,6 +402,32 @@ class TransactionController extends Controller
         ])->values()->toArray();
 
         return compact('categoryGroups', 'allCategoriesArray');
+    }
+
+    /**
+     * Adds 'Miscellaneous' to the dropdown during its date window. It is a
+     * parent category, so the normal subcategory query never returns it.
+     * A transaction already using it keeps it when edited outside the window.
+     */
+    private function withSeasonalCategory($categories, ?int $includeCategoryId)
+    {
+        $seasonal = Category::where('user_id', Auth::id())
+            ->where('name', self::SEASONAL_CATEGORY)
+            ->first();
+
+        if (! $seasonal || $categories->contains('id', $seasonal->id)) {
+            return $categories;
+        }
+
+        $today    = now('Africa/Nairobi')->toDateString();
+        $inWindow = $today >= self::SEASONAL_FROM && $today <= self::SEASONAL_UNTIL;
+
+        if (! $inWindow && $includeCategoryId !== $seasonal->id) {
+            return $categories;
+        }
+
+        // toBase() keeps the original collection untouched.
+        return $categories->toBase()->concat([$seasonal]);
     }
 
     /**
