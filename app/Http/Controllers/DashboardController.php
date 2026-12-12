@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Models\Budget;
 use App\Models\Loan;
+use App\Models\SaccoLoan;
 use App\Models\Transaction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -67,9 +68,16 @@ class DashboardController extends Controller
         // instead of showing the raw stored balance (which can include
         // money sitting in Etica that is actually owed to clients).
         $totalSavings = $this->reportDataService->getOwnedSavingsBalance(Auth::user());
-        $totalLiabilities = Loan::where('status', 'active')
+        // Sacco loans are stored apart from other loans. The money received is
+        // already in the bank / M-Pesa balance, so the debt must be counted too.
+        $saccoLoans = SaccoLoan::where('status', 'active')
             ->where('user_id', $userId)
-            ->sum('balance');
+            ->get();
+
+        $totalLiabilities = Loan::where('status', 'active')
+                ->where('user_id', $userId)
+                ->sum('balance')
+            + $saccoLoans->sum(fn (SaccoLoan $loan) => $loan->outstanding());
 
         $netWorth        = $totalAssets - $totalLiabilities;
         $debtToAssetRatio = $totalAssets > 0
@@ -81,6 +89,8 @@ class DashboardController extends Controller
             ->with('account')
             ->orderBy('due_date', 'asc')
             ->get();
+
+        $activeLoanCount = $activeLoans->count() + $saccoLoans->count();
 
         // ============ QUICK STATS ============
 
@@ -232,6 +242,7 @@ class DashboardController extends Controller
             'netWorth',
             'debtToAssetRatio',
             'activeLoans',
+            'activeLoanCount',
             'totalToday',
             'totalThisWeek',
             'totalThisMonth',

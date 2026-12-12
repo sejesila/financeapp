@@ -109,7 +109,7 @@
                         [
                             'title' => 'Total Liabilities',
                             'amount' => $totalLiabilities,
-                            'subtitle' => $activeLoans->count() . ' active loan' . ($activeLoans->count() != 1 ? 's' : ''),
+                            'subtitle' => $activeLoanCount . ' active loan' . ($activeLoanCount != 1 ? 's' : ''),
                             'gradient' => 'from-rose-500 to-pink-600',
                             'icon' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
                             'type' => 'cash',
@@ -673,10 +673,15 @@
                             </div>
                             <div class="space-y-1.5 sm:space-y-2">
                                 @foreach($recentTransactions->take(3) as $transaction)
+                                    @php
+                                        // Borrowed money comes in, but it isn't income.
+                                        $isMoneyIn = $transaction->category->type == 'income'
+                                            || $transaction->category->name === 'Loan Receipt';
+                                    @endphp
                                     <div
                                         class="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
                                         <div class="flex items-center space-x-2 flex-1 min-w-0">
-                                            @if($transaction->category->type == 'income')
+                                            @if($isMoneyIn)
                                                 <div
                                                     class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center flex-shrink-0">
                                                     <span
@@ -695,7 +700,7 @@
                                             </div>
                                         </div>
                                         <div class="text-right ml-2 flex-shrink-0">
-                                            @if($transaction->category->type == 'income')
+                                            @if($isMoneyIn)
                                                 <p class="font-bold text-green-600 dark:text-green-400 text-xs sm:text-sm whitespace-nowrap">
                                                     +{{ number_format($transaction->amount, 0) }}
                                                 </p>
